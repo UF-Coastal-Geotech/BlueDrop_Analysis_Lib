@@ -209,6 +209,7 @@ class SurveyResult:
                 w = d.window
                 row = {"file": f.file, "drop": d.index, "file_status": f.status, "processed": d.processed,
                        "manual": w.manual, "drop_type": d.drop_type, "drop_type_source": d.drop_type_source,
+                       "drag_coeff": self.config.drag_coeff,
                        "release_index": w.release, "impulse_start_index": w.impulse_start,
                        "impulse_end_index": w.impulse_end, "peak_index": w.peak,
                        "spans_files": d.spans_files(f.num_samples), "problems": "; ".join(w.problems)}

@@ -31,6 +31,7 @@
 - `BinaryFile.read_binary_integers()`: reads a binary file straight into a numpy integer array.
 
 ### Changed
+- The default drag coefficient is now a provisional 0.38 (`bluedrop.config.PROVISIONAL_DRAG_COEFF`, was 0). It's fitted to the free fall through water of BlueDrop 3 drops with the cone tip (`tools/fit_drag.py`: median 0.37, interquartile range 0.34-0.41 over 105 drops) and includes the rope, which isn't separated. It removes most of the force wrongly assigned to the soil at contact on short falls (Brazos regression: 22 N -> 4 N, max qDyn at the first sample in 31 % of drops instead of 88 %); q at max deceleration changes by < 2 % and the median by < 6 %. On deep drops (Mouth_1, ~13 m) about 35 N of rope tension remains. The drops table has a `drag_coeff` column and the CLI a `--drag-coeff` option.
 - File classification (replaces the funky folder). A file needs review when detection is unsure instead of being treated as having no drop. In the PRJ-2661 survey this means no file with a logged drop is classified `no_drop` any more (the old code missed 3), at the cost of 110 files to review instead of 43:
   - acceleration peaks without a matching pressure drop are flagged instead of dropped silently (e.g. the second logged drop in Brazos bLog04FE);
   - a pressure/acceleration drop count mismatch only means review when the acceleration reaches the minimum peak height (2 g); otherwise the file is `no_drop` with the pressure reason recorded (462 PRJ-2661 files where the probe was lowered or raised but never decelerated);

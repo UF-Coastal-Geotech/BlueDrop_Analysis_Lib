@@ -53,6 +53,37 @@ as a summary value; use the profile below a minimum penetration depth.]
 Implemented in #fn("calc_air_drop_dyn_bearing") and
 #fn("calc_water_drop_dyn_bearing").
 
+== Drag coefficient (provisional)
+
+During the free fall through water the accelerometer reads every force except
+gravity, so the reading minus the buoyancy fraction ($rho_w V_p \/ m_p approx 0.33$ g)
+is the drag force divided by $m_p g$, and the velocity is the integral of the
+reading. Fitting
+
+$ "reading" - (rho_w V_p) / m_p = (rho_w C_D A_f) / (2 m_p g) v^2 $
+
+to the in-water part of each fall (`tools/fit_drag.py`) gives $C_D = 0.37$
+(median, interquartile range 0.34--0.41) over 105 BlueDrop 3 drops with the cone
+tip (Colorado and Guadalupe rivers, Mouth_1). The default is $C_D = 0.38$.
+
+The rope isn't modelled and changes from drop to drop, so the fitted value
+includes it: falls of about 13 m (Mouth_1) give an apparent $C_D approx 0.6$,
+falls of 1--8 m give 0.34--0.42. Fitting rope terms that grow with the fall
+distance isn't reliable yet because integration drift, the release point and
+tilt also grow with the fall.
+
+For comparison, published fluid drag coefficients of free fall penetrometers
+and penetrators are about 0.33--0.57 depending on the shape, and free falling
+torpedo anchors (with fins) about 0.46--0.83 (Cenac 2011). A fully streamlined
+body of revolution with a tapered tail is far lower (below 0.1), while a
+cylinder moving along its axis with flat ends is about 0.8--0.9. The BlueDrop
+(length to diameter about 7, 60° cone nose, blunt tail) falls between these,
+where most of the drag is the separated flow behind the blunt tail.
+
+With the drag term the force assigned to the soil at the moment of contact
+drops from 22 to 4 N on short falls (Brazos regression drops); summary values
+deeper in the profile change little (q at maximum deceleration $< 2$ %).
+
 == Quasi-static bearing capacity
 
 The quasi-static bearing capacity removes strain rate effects

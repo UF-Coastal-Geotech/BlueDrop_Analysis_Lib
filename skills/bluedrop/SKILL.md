@@ -101,6 +101,9 @@ Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `b
   mismatch marks the file for review. Release = first ~1 g point before the peak; impulse start/end by gradient
   tolerances. Tolerances are hardcoded and unit dependent (issues #6, #14); release can land in a pre-impact peak
   (#9).
+- Default `drag_coeff` = 0.38 (provisional, `PROVISIONAL_DRAG_COEFF`, refit with `python -m tools.fit_drag`); it
+  includes the rope. Pore pressure reads ~6-12 kPa in air (offset drifts). Brazos drops are mostly air into
+  shallow water.
 - q_sbc columns: `qsbc_<area[:4]>_<k>` for `log`, `qsbc_<area[:4]>_<type>_<k>` for `Brilli`, `invHyperSin`,
   `powerLaw`. No strain rate correction (f_SR = 1) where velocity <= 0.
 - Theory, equations and verified references (Albatal 2020, Jaber & Stark 2023, Brilli 2023, Jamiolkowski 2003,

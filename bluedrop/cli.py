@@ -32,6 +32,8 @@ def cmd_process(args):
         cfg = bd.SurveyConfig(data_dir=args.data_dir, unit=args.unit, calibration=args.calibration,
                               tip_type=args.tip_type, tip_date=args.tip_date, drop_type=args.drop_type,
                               k_factors=args.k_factors)
+        if args.drag_coeff is not None:
+            cfg.drag_coeff = args.drag_coeff
     result = bd.Survey(cfg).process(workers=args.workers, progress=None if args.quiet else _progress)
     result.save(args.out)
     counts = result.files_table()["status"].value_counts()
@@ -70,6 +72,7 @@ def main(argv=None):
     p.add_argument("--tip-date", default="April_2024")
     p.add_argument("--drop-type", default="water", choices=["water", "air"])
     p.add_argument("--k-factors", type=float, nargs="+", default=[0.5])
+    p.add_argument("--drag-coeff", type=float, default=None, help="Drag coefficient, default the provisional 0.38")
     p.add_argument("--out", required=True, help="Output folder")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--quiet", action="store_true", help="No progress bar")

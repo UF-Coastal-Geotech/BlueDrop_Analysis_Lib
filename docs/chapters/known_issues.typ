@@ -4,16 +4,29 @@
 
 Open problems found while checking results, to be resolved separately.
 
-== Spike in $q_"Dyn"$ and $q_"sbc"$ at the start of the impulse
+== Rope tension at contact on deep drops
 
-Just before impact in water the probe is close to terminal velocity, so drag
-carries its submerged weight and the sensor reads about 1 g. With
-`drag_coeff = 0` the force balance assigns that weight (about 51 N for the
-7.71 kg cone probe) to the soil. At zero penetration the contact area is only
-the cone tip area ($approx 0.15 "cm"^2$), giving 1--5 MPa at the first
-samples. The spike is in $q_"Dyn"$ as well as $q_"sbc"$, so it comes from the
-force balance rather than the strain rate correction. Including the drag force,
-from a drag coefficient derived from the free fall, should remove most of it.
+The provisional drag coefficient removes most of the force wrongly assigned to
+the soil at the moment of contact on short falls (22 N to 4 N on the Brazos
+regression drops) but about 35 N remains on falls of about 13 m (Mouth_1),
+most likely rope tension. Since the rope changes from drop to drop, the planned
+fix is to calibrate each drop against its own free fall: the reading just
+before impact measures all fluid and rope forces, which can be fitted
+($prop v^2$) and subtracted during the impact.
+
+== Pore pressure offset in air
+
+The pore pressure reads about 6--12 kPa while the probe is still in air, and
+the offset drifts during a survey. Water depth or excess pore pressure taken
+from the absolute pressure needs this zero offset removed first.
+
+== Drops falling through air into shallow water
+
+Most Brazos River drops fall partly through air: 13--50 % of the fall reads
+close to 0 g and the pressure rises by only 0--1.6 kPa (0--16 cm of water)
+before impact. Treating them as water drops overstates the buoyancy of a
+partly submerged probe. These need the `air_then_water` drop type planned for
+the new detection.
 
 == Sensitivity to the impact start
 

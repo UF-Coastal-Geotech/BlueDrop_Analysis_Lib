@@ -18,6 +18,11 @@ from bluedrop.io.tips import DEFAULT_TIP_FILE
 CONFIG_VERSION = 1
 DROP_TYPES = ("water", "air")
 
+# Provisional drag coefficient of the BlueDrop with the cone tip, fitted to the free fall through water of 97
+# PRJ-2661 BlueDrop 3 drops (Colorado and Guadalupe rivers) and Mouth_1. It includes the effect of the rope, which
+# isn't separated (see the manual).
+PROVISIONAL_DRAG_COEFF = 0.38
+
 
 def file_key(name):
     """File name with .bin added if missing, so "bLog04FC" and "bLog04FC.bin" refer to the same file."""
@@ -75,7 +80,8 @@ class SurveyConfig:
     ref_velocity : float
         Reference velocity of the strain rate correction (m/s).
     drag_coeff : float
-        Drag coefficient of the probe.
+        Drag coefficient of the probe, based on the frontal area pi * base_radius^2. Defaults to the provisional
+        fit PROVISIONAL_DRAG_COEFF (0.38).
     rho_water, rho_air : float
         Fluid densities (kg/m^3).
     recursive : bool
@@ -100,7 +106,7 @@ class SurveyConfig:
     strain_rate_correction: str = "log"
     k_factors: list = field(default_factory=lambda: [0.5])
     ref_velocity: float = 0.02
-    drag_coeff: float = 0.0
+    drag_coeff: float = PROVISIONAL_DRAG_COEFF
     rho_water: float = 1020.0
     rho_air: float = 1.293
     recursive: bool = False
