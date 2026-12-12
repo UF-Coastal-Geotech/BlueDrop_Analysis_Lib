@@ -85,47 +85,6 @@ class pffpFile(BinaryFile):
                 \ndf stored: {self.df_stored}\
                 \nConcat accel stored: {self.stored_concat_accel}"
         
-    @staticmethod
-    def get_tightest_sensor(row, resolutions, labels):
-        """
-        Determine the sensor with the closest resolution to the maximum value in the row.
-
-        Parameters
-        ----------
-
-        row : Series
-            The data row containing sensor values.
-        resolutions : list of float
-            List of possible sensor resolutions.
-        labels : list of str
-            List of sensor labels corresponding to the resolutions.
-
-        Returns
-        -------
-
-        float
-            The value from the row that corresponds to the closest resolution.
-        """
-         
-        value = row.max()
-
-        # Filter out resolutions smaller than the value
-        valid_resolutions = [res for res in resolutions if res >= value]
-
-        # If all resolutions are greater than the value, use the smallest resolution
-        if not valid_resolutions:
-            closest_resolution = min(resolutions)
-        else:
-            closest_resolution = min(valid_resolutions, key=lambda x: abs(x - value))
-        
-        # Get the index of the closest resolution
-        index = resolutions.index(closest_resolution)
-
-        # Get the column the closest data is in
-        col = labels[index] 
-            
-        return row[col]
-    
     def new_pffp_file_name(self, survey_id, num_char_from_end = 8, use_default = True, other_name = None):
         """
         Update the name of the pffp file.
@@ -689,9 +648,8 @@ class pffpFile(BinaryFile):
         resolutions = np.array([res_dict[label] for label in accel_labels])
         values = accel_df[accel_labels].to_numpy(dtype = float)
 
-        # Vectorized version of get_tightest_sensor applied to every row:
-        # use the sensor with the smallest range that still contains the row max. If no sensor
-        # contains the row max, fall back to the smallest range sensor (same as get_tightest_sensor)
+        # For every row use the sensor with the smallest range that still contains the row max.
+        # If no sensor contains the row max, fall back to the smallest range sensor
         with np.errstate(invalid = "ignore"):
             row_max = np.fmax.reduce(values, axis = 1)
             valid = resolutions[np.newaxis, :] >= row_max[:, np.newaxis]

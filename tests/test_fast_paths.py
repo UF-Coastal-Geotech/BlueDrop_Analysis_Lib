@@ -1,5 +1,6 @@
 """
-Check the vectorized code paths against the original row-by-row implementations.
+Check the vectorized binary reading and accelerometer stitching against simple per-value reference
+implementations.
 """
 import numpy as np
 import pandas as pd
@@ -8,22 +9,33 @@ from lib.data_classes.BinaryFile import BinaryFile
 from lib.data_classes.pffpFile import pffpFile
 
 
-def test_read_binary_integers_matches_chunked_reader(tmp_path):
+def test_read_binary_integers(tmp_path):
     rng = np.random.default_rng(0)
+    raw = rng.integers(0, 256, 3002, dtype=np.uint8).tobytes()
     path = tmp_path / "data.bin"
     # 3 * 1000 bytes plus 2 trailing bytes that don't form a full value
-    path.write_bytes(rng.integers(0, 256, 3002, dtype=np.uint8).tobytes())
+    path.write_bytes(raw)
     file = BinaryFile(str(path))
 
     for byte_order in ["big", "little"]:
         for signed in [True, False]:
-            expected = BinaryFile.binary_arr_2_integer_arr(
-                [c for c in file.read_binary(3) if len(c) == 3], byte_order, signed)
+            expected = [int.from_bytes(raw[i:i + 3], byteorder=byte_order, signed=signed)
+                        for i in range(0, 3000, 3)]
             actual = file.read_binary_integers(3, byte_order, signed)
             np.testing.assert_array_equal(actual, expected)
 
 
-def test_stitch_accelerometers_matches_row_apply():
+def tightest_sensor_reference(row, resolutions):
+    """
+    Row by row version of the stitching rule in pffpFile.stitch_accelerometers.
+    """
+    value = np.nanmax(row) if not np.all(np.isnan(row)) else np.nan
+    valid = [res for res in resolutions if res >= value]
+    chosen = min(valid) if valid else min(resolutions)
+    return row[resolutions.index(chosen)]
+
+
+def test_stitch_accelerometers():
     labels = ["2g_accel", "18g_accel", "50g_accel", "250g_accel"]
     resolutions = [1.7, 18, 50, 250]
     rng = np.random.default_rng(1)
@@ -33,11 +45,11 @@ def test_stitch_accelerometers_matches_row_apply():
     values[7, :] = [400, 400, 400, 400]  # larger than every sensor range
     df = pd.DataFrame(values, columns=labels)
 
-    expected = df.apply(pffpFile.get_tightest_sensor, axis=1, args=(resolutions, labels))
+    expected = [tightest_sensor_reference(row, resolutions) for row in values]
 
     file = pffpFile.__new__(pffpFile)
     file.stitch_accelerometers(df, labels)
-    pd.testing.assert_series_equal(file.concat_accel, expected, check_names=False)
+    np.testing.assert_array_equal(file.concat_accel.to_numpy(), expected)
 
 
 def test_stitch_single_accelerometer():

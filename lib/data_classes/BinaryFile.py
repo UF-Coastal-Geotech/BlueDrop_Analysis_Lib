@@ -43,41 +43,6 @@ class BinaryFile(File, TypeMixin):
         """
         return f"File Directory: {self.file_dir}"
     
-    def read_binary(self, size_byte = 3):
-        """
-        Reads a binary file and stores the data in a list.
-
-        Parameters
-        ----------
-
-        size_byte : int, optional
-            Number of bytes to read at a time. Defaults to 3, which is typical for PFFP binary files.
-
-        Returns
-        -------
-
-        list of bytes
-            List containing chunks of binary data read from the file.
-        
-        Notes
-        -----
-
-        This method reads the binary data chunk by chunk, based on the specified byte size, until the end of the file is reached.
-        """
-        #TODO: maybe convert the binary right away. You have to unwrap the data again the way it is right now
-        
-        # Init the arr
-        binary_arr = []
-
-        with open(self.file_dir, 'rb') as file:
-            while True:
-                data_chunk = file.read(size_byte)
-                if not data_chunk:
-                    break  # break the loop if there is no more data
-                binary_arr.append(data_chunk)
-
-        return binary_arr
-
     def read_binary_integers(self, size_byte = 3, byte_order = "big", signed = True):
         """
         Reads a binary file of fixed size integers directly into a numpy array.
@@ -101,9 +66,8 @@ class BinaryFile(File, TypeMixin):
         Notes
         -----
 
-        Gives the same result as read_binary followed by binary_arr_2_integer_arr, but decodes all
-        the values at once instead of one chunk at a time. Trailing bytes that don't make up a
-        full integer are ignored.
+        All values are decoded at once with numpy. Trailing bytes that don't make up a full
+        integer are ignored.
         """
         raw = np.fromfile(self.file_dir, dtype = np.uint8)
         num_values = raw.size // size_byte

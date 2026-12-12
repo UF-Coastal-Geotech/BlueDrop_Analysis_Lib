@@ -5,8 +5,9 @@
 == Reading binary files
 
 BlueDrop binary files store each sensor sample as a 3-byte, big-endian, signed
-integer. #fn("BinaryFile.binary_file_2_df") reads the file and reshapes the
-values into one column per sensor.
+integer. #fn("BinaryFile.read_binary_integers") decodes the whole file at once
+with NumPy, and #fn("BinaryFile.binary_file_2_df") reshapes the values into one
+column per sensor.
 
 == Calibration
 
@@ -17,7 +18,9 @@ values into one column per sensor.
 Each BlueDrop carries several accelerometers with different ranges
 (2 g, 18 g, 50 g, 200 g, 250 g). #fn("pffpFile.stitch_accelerometers") builds a
 single acceleration record by selecting, at every sample, the sensor with the
-tightest range that still contains the measured value.
+tightest range that still contains the measured value. The selection is done
+for all samples at once. If no sensor range contains the value, the sensor with
+the smallest range is used.
 
 == Drop detection
 

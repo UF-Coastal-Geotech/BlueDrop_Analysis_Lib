@@ -10,8 +10,6 @@ class TypeMixin:
 
     array_2_df(array, column_names)
         Convert a numpy array to a pandas DataFrame with specified column names.
-    binary_arr_2_integer_arr(binary_arr, byte_order, signed_flag)
-        Convert an array of binary data to an array of integers.
     arr_2_matrix(arr, num_rows, num_cols)
         Reshape a numpy array into a 2D matrix with specified number of rows and columns.
     output_df_2_excel(df, file_dir, sheet_name)
@@ -40,33 +38,6 @@ class TypeMixin:
         df.columns = column_names  # Set the column names of the DataFrame
         return df  # Return the resulting DataFrame
 
-    @staticmethod
-    def binary_arr_2_integer_arr(binary_arr, byte_order, signed_flag):
-        """
-        Convert an array of binary data to an array of integers.
-
-        Parameters
-        ----------
-
-        binary_arr : list of bytes
-            A list of byte sequences (binary data).
-        byte_order : str
-            A string indicating the byte order ('big' or 'little').
-        signed_flag : bool
-            A boolean indicating whether the integers are signed (True) or unsigned (False).
-
-        Returns
-        -------
-
-        numpy.ndarray
-            A numpy array of integers converted from the binary data.
-        """
-        # Convert each byte sequence in binary_arr to an integer using the specified byte order and signed flag
-        integer_arr = [int.from_bytes(b, byteorder=byte_order, signed=signed_flag) for b in binary_arr]
-    
-        # Convert the list of integers to a numpy array and return it
-        return np.array(integer_arr)
-    
     @staticmethod
     def arr_2_matrix(arr, num_rows, num_cols):
         """
