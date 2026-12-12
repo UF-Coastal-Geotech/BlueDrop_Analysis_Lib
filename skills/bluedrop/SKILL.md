@@ -20,6 +20,8 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 - Downloaded data: raw files and metadata only (field logs, readmes, `.ini`, processing scripts). No processed
   results (processed Excel sheets, figures). Data lives in `test_data/` (git-ignored) with a `SOURCE.md` per
   dataset recording provenance and calibration.
+- Field logs and published results (e.g. Albatal's FRF workbooks) are reference points, not ground truth; they
+  may contain errors. Report disagreements and check the raw signal; don't tune the code to match them.
 - Don't touch GitHub issues/PRs (comment, close) without asking.
 
 ## The instrument
