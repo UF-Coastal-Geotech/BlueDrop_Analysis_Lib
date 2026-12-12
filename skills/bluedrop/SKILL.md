@@ -38,8 +38,8 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 - 10 columns of 3-byte **big-endian signed** integers per row:
   `[Count, Unknown, 2g, 18g, 50g, pore_pressure, 200g, 55g_x_tilt, 55g_y_tilt, 250g]`.
 - `Count` is a sample counter, +1 per row, continuous across consecutive files (a missing file shows as a gap of
-  exactly 120,000). It's 24-bit signed and wraps at 2^24, so compare `(b - a) % 2**24`. A continuous counter does
-  **not** prove there's no time gap while the file is written; check with a drop that spans two files.
+  exactly 120,000). It's 24-bit signed and wraps at 2^24, so compare `(b - a) % 2**24`. A drop crossing a file
+  boundary (Brazos bLog059C -> 059D) shows no time gap (at most 1-2 samples), so recordings are treated as continuous.
 - `Unknown` is constant `-4194304` (`0xC00000`).
 - Conversion: `value = (raw + offset) / scale`; accelerometers in g, pressure in psi (library converts to kPa
   with 6.89476). MATLAB scripts use `(raw - c)/scale`, so `offset = -c`.
@@ -71,7 +71,7 @@ values and pandas then reads NaN. Edit those workbooks in Excel/LibreOffice or b
 import bluedrop as bd
 cfg = bd.SurveyConfig(data_dir=folder, unit=3, calibration="Texas_2018", k_factors=[0.5])  # JSON save/load
 cfg.set_drop_type("air", files=["bLog04FC"]); cfg.add_manual_drop("bLog059D", release, start, end)
-result = bd.Survey(cfg).process(files=None, progress=None)
+result = bd.Survey(cfg).process(files=None, progress=None, workers=8)   # identical to workers=1
 result.files_table(); result.drops_table(); result.needs_review(); result.save(out_dir)
 drop = result.drop("bLog0595", 1)   # .window, .impulse, .release, .bearing[area], .drop_type
 ```
@@ -79,8 +79,10 @@ drop = result.drop("bLog0595", 1)   # .window, .impulse, .release, .bearing[area
 Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `bluedrop.pipeline.process_file`,
 `bluedrop.processing` (stitch_accelerometers, integrate_drop, bearing_table), `bluedrop.detection.legacy`.
 
-- Restructure in progress (next: recordings + stitching across files, parallel workers, CLI, plotting, then new
-  detection). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
+- Restructure in progress (next: CLI, plotting, walkthrough notebook; then drag fit and new detection).
+- Files written back to back form recordings (`bluedrop.io.find_recordings`, counter continuity). Each file is
+  processed with its neighbours as context, so drops crossing file boundaries are handled (`spans_files` in the
+  drops table). No time gap between files was found (Brazos bLog059C -> 059D). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
   still use them until rewritten.
 - File status: `needs_review` whenever a possible drop isn't fully processed (unconfirmed acceleration peaks,
   count mismatches with a >= 2 g peak, missing release/impulse points). Never silently `no_drop` a file with an

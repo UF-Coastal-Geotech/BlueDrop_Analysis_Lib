@@ -54,8 +54,16 @@ def test_drop_counts_match_field_log(dataset_results):
              if detected.get(name, 0) != expected}
 
     # Known detection failures, remove from here as the detection improves
-    known = {"brazos": {"bLog059D.bin"}}.get(dataset.name, set())
+    known = {}.get(dataset.name, set())
     unexpected = {k: v for k, v in wrong.items() if k not in known}
     fixed = known - set(wrong)
     assert not unexpected, f"Detected vs field log drop counts (detected, expected): {unexpected}"
     assert not fixed, f"Files now detected correctly, remove from the known failures: {fixed}"
+
+
+def test_parallel_matches_serial(dataset_results):
+    dataset, _, arrays, _ = dataset_results
+    _, parallel = run_pipeline(dataset, workers=4)
+    assert sorted(parallel) == sorted(arrays)
+    for key, value in arrays.items():
+        np.testing.assert_array_equal(parallel[key], value, err_msg=key)

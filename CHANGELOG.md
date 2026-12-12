@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- Recordings and parallel processing, step 3 of the restructure:
+  - `bluedrop.io.find_recordings` groups files written back to back (sample counter continuous across the files). Each file is processed with its neighbours in the recording as context, so a drop's release can be in the previous file and its impulse end in the next one; drops are still found in the file that holds their peak, so nothing is counted twice. The drops table flags these drops (`spans_files`).
+  - A drop crossing a file boundary (Brazos bLog059C -> bLog059D) shows a continuous impact pulse across the boundary, consistent with no time lost between files (at most 1-2 samples). Files of a recording are treated as continuous.
+  - `Survey.process(workers=N)` processes chunks of files in parallel; results are identical to `workers=1` (tested). File results keep summaries (samples, max acceleration, max pressure) instead of the full signals; `Survey.load_signals(file)` reloads them.
+  - `SurveyConfig.files` limits a survey to a list of files.
+  - `tools/detection_survey.py` uses `Survey` and takes `--workers`. On the PRJ-2661 BD3 surveys, 96 of 109 files with logged drops now have the logged number of drops processed (85 before step 2) and 144 of 157 logged drops are processed (118).
 - Survey layer, step 2 of the restructure (`import bluedrop as bd`):
   - `bd.SurveyConfig`: all settings for a survey, built in code and saved/loaded as JSON (unknown keys raise an error). Drop type per survey, file or drop (`set_drop_type`), and hand picked drops (`add_manual_drop`) that replace detection for a file.
   - `bd.Survey(config).process(files=None, progress=None)` returns a `SurveyResult` with `files_table()` (status and reasons per file), `drops_table()` (window, drop type and its source, impact velocity, max deceleration, penetration depth, and per bearing column the max, the value at max deceleration, the median over the loading phase and the depth of the max), `needs_review()`, `drop_profile()`, `save(output_dir)` (config.json, files.csv, drops.csv, one profile CSV per drop; the data folder is never changed) and `export_review_folder()` (copies the files that need review).

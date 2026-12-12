@@ -80,6 +80,9 @@ class SurveyConfig:
         Fluid densities (kg/m^3).
     recursive : bool
         Also process .bin files in subfolders.
+    files : list of str
+        Only use these files (names) from the folder. All .bin files when empty. Recordings, and so the context
+        of drops crossing file boundaries, are found among these files only.
     detection : LegacyDetectionConfig
         Drop detection tolerances.
     drop_type_overrides : list of DropTypeOverride
@@ -101,6 +104,7 @@ class SurveyConfig:
     rho_water: float = 1020.0
     rho_air: float = 1.293
     recursive: bool = False
+    files: list = field(default_factory=list)
     calibration_file: str = DEFAULT_CALIBRATION_FILE
     tip_file: str = DEFAULT_TIP_FILE
     detection: LegacyDetectionConfig = field(default_factory=LegacyDetectionConfig)

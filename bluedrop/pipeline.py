@@ -56,6 +56,11 @@ class DropResult:
     def processed(self):
         return self.impulse is not None
 
+    def spans_files(self, num_samples):
+        """True if the release or impulse end is outside the file (which has `num_samples` samples)."""
+        w = self.window
+        return (w.release is not None and w.release < 0) or (w.impulse_end is not None and w.impulse_end > num_samples)
+
 
 @dataclass
 class FileResult:
@@ -71,19 +76,32 @@ class FileResult:
         One of PROCESSED, NO_DROP, NEEDS_REVIEW, UNREADABLE.
     reasons : list of str
         Why the file needs review or couldn't be read.
+    num_samples : int
+        Number of samples in the file.
+    max_accel_g, max_pressure_kpa : float
+        Largest stitched acceleration and pore pressure.
     sensors : pandas.DataFrame or None
-        Calibrated sensor data with a Time column (s).
+        Calibrated sensor data with a Time column (s). Dropped by the survey to save memory, reload with
+        `load_sensors`.
     accel : numpy.ndarray or None
-        Stitched acceleration (g).
+        Stitched acceleration (g). Dropped by the survey like `sensors`.
     drops : list of DropResult
     """
     file: str
     path: str
     status: str
     reasons: list = field(default_factory=list)
+    num_samples: int = 0
+    max_accel_g: float = None
+    max_pressure_kpa: float = None
     sensors: pd.DataFrame = None
     accel: np.ndarray = None
     drops: list = field(default_factory=list)
+
+    def drop_signals(self):
+        """Remove the full sensor arrays, keeping the drops and summaries."""
+        self.sensors, self.accel = None, None
+        return self
 
 
 def load_sensors(path, calibration):
@@ -94,8 +112,17 @@ def load_sensors(path, calibration):
     return raw, sensors
 
 
+def load_accel(path, calibration, accelerometers):
+    """Stitched acceleration (g) of a file, or None when it can't be read."""
+    try:
+        _, sensors = load_sensors(path, calibration)
+    except UnreadableFileError:
+        return None
+    return stitch_accelerometers(sensors, list(accelerometers))
+
+
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
-                 detection=legacy.LegacyDetectionConfig(), manual_drops=()):
+                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None):
     """
     Read, calibrate, detect and integrate every drop in one file.
 
@@ -107,8 +134,11 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         Accelerometers used for the stitched acceleration.
     detection : LegacyDetectionConfig, optional
     manual_drops : sequence, optional
-        Hand picked drops (objects with release, impulse_start and impulse_end sample indices). When given they
-        replace detection for this file.
+        Hand picked drops (objects with release, impulse_start and impulse_end sample indices relative to the
+        file start). When given they replace detection for this file.
+    previous, following : numpy.ndarray, optional
+        Stitched acceleration of the files recorded directly before and after this one. Drops are still found
+        in this file only, but their release can be in the previous file and their impulse end in the next one.
 
     Returns
     -------
@@ -126,15 +156,24 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
 
     accel = stitch_accelerometers(sensors, list(accelerometers))
     result.accel = accel
+    result.num_samples = raw.num_rows
+    result.max_accel_g = float(np.nanmax(accel))
+    result.max_pressure_kpa = float(np.nanmax(sensors["pore_pressure"]))
+
+    # Neighbouring files as context, `origin` is where this file starts in it
+    before = previous if previous is not None else np.empty(0)
+    after = following if following is not None else np.empty(0)
+    context = np.concatenate([before, accel, after])
+    origin = len(before)
 
     if manual_drops:
-        time_s = sensors["Time"].to_numpy()
         for i, m in enumerate(sorted(manual_drops, key=lambda m: m.release), start=1):
-            peak = m.impulse_start + int(np.argmax(accel[m.impulse_start:m.impulse_end]))
+            segment = context[m.impulse_start + origin:m.impulse_end + origin]
+            peak = m.impulse_start + int(np.argmax(segment))
             window = DropWindow(peak=peak, release=m.release, impulse_start=m.impulse_start,
                                 impulse_end=m.impulse_end, manual=True)
             drop = DropResult(file=name, index=i, window=window)
-            drop.release, drop.impulse = integrate_drop(accel, window, time_s)
+            drop.release, drop.impulse = integrate_drop(context, window, origin)
             result.drops.append(drop)
         result.status = PROCESSED
         result.reasons.append("drops picked by hand")
@@ -150,7 +189,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     # processed automatically
     candidates = sorted([(int(p), True) for p in peaks] + [(int(p), False) for p in unconfirmed])
     for i, (peak, confirmed) in enumerate(candidates, start=1):
-        window = legacy.find_window(accel, peak, detection)
+        window = legacy.find_window(context, peak + origin, detection, origin)
         if not confirmed:
             window.problems.insert(0, "no matching pressure drop")
         result.drops.append(DropResult(file=name, index=i, window=window))
@@ -161,7 +200,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         if "no matching pressure drop" in drop.window.problems:
             continue
         if drop.window.complete:
-            drop.release, drop.impulse = integrate_drop(accel, drop.window, sensors["Time"].to_numpy())
+            drop.release, drop.impulse = integrate_drop(context, drop.window, origin)
         else:
             result.reasons.extend(f"drop {drop.index}: {p} not found" for p in drop.window.problems)
 

@@ -11,7 +11,7 @@ def sample_times(num_samples):
     return np.arange(num_samples) / (SAMPLE_RATE_HZ * 60) * 60.0
 
 
-def integrate_drop(accel_g, window, time_s=None):
+def integrate_drop(accel_g, window, origin=0):
     """
     Integrate a drop from its release to the end of the impulse.
 
@@ -21,30 +21,31 @@ def integrate_drop(accel_g, window, time_s=None):
     Parameters
     ----------
     accel_g : numpy.ndarray
-        Stitched acceleration of the whole recording in g.
+        Stitched acceleration in g. Can include neighbouring files.
     window : DropWindow
-        A complete window.
-    time_s : numpy.ndarray, optional
-        Sample times in s, defaults to 2 kHz from 0.
+        A complete window, indices relative to `origin`.
+    origin : int, optional
+        Position in `accel_g` of the start of the drop's file. Times are measured from there.
 
     Returns
     -------
     release : pandas.DataFrame
         From release to impulse end: Time (s), accel (m/s^2, gravity removed), velocity (m/s, downward negative),
-        displacement (m, downward negative). Indexed by sample.
+        displacement (m, downward negative). Indexed by sample relative to the file start (negative in the
+        previous file).
     impulse : pandas.DataFrame
         From impulse start to end: Time (s), accel (m/s^2), velocity (m/s, positive downward), displacement (m,
-        penetration depth from the impulse start). Indexed by sample.
+        penetration depth from the impulse start). Same index.
     """
-    if time_s is None:
-        time_s = sample_times(len(accel_g))
-    rel = slice(window.release, window.impulse_end)
     index = np.arange(window.release, window.impulse_end)
+    rel = slice(window.release + origin, window.impulse_end + origin)
+    # Same expression as sample_times so times are identical to processing the file on its own
+    time_s = index / (SAMPLE_RATE_HZ * 60) * 60.0
 
     accel = accel_g[rel] * GRAVITY_CONST - GRAVITY_CONST
-    velocity = cumulative_trapezoid(accel, time_s[rel], initial=0.0)
-    displacement = cumulative_trapezoid(velocity, time_s[rel], initial=0.0)
-    release = pd.DataFrame({"Time": time_s[rel], "accel": accel, "velocity": velocity,
+    velocity = cumulative_trapezoid(accel, time_s, initial=0.0)
+    displacement = cumulative_trapezoid(velocity, time_s, initial=0.0)
+    release = pd.DataFrame({"Time": time_s, "accel": accel, "velocity": velocity,
                             "displacement": displacement}, index=index)
 
     imp = release.loc[window.impulse_start:window.impulse_end - 1].copy()

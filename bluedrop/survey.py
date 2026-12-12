@@ -10,6 +10,7 @@ Processing a whole survey folder.
     result.needs_review()         # files to look at by hand
     result.save("outputs/brazos") # tables, per drop profiles and the config
 """
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import glob
 import os
 import shutil
@@ -17,10 +18,10 @@ import shutil
 import numpy as np
 import pandas as pd
 
-from bluedrop.config import SurveyConfig
+from bluedrop.config import SurveyConfig, file_key
 from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
-from bluedrop.io import load_calibration, load_tip
-from bluedrop.pipeline import NEEDS_REVIEW, PROCESSED, process_file
+from bluedrop.io import find_recordings, load_calibration, load_tip
+from bluedrop.pipeline import NEEDS_REVIEW, PROCESSED, load_accel, load_sensors, process_file
 from bluedrop.processing.bearing import bearing_table
 
 
@@ -48,13 +49,25 @@ class Survey:
         pattern = os.path.join(self.config.data_dir, "**" if self.config.recursive else "", "*.bin")
         paths = glob.glob(pattern, recursive=self.config.recursive)
         paths += glob.glob(pattern[:-3] + "BIN", recursive=self.config.recursive)
+        if self.config.files:
+            wanted = {file_key(f) for f in self.config.files}
+            paths = [p for p in paths if os.path.basename(p) in wanted]
         return sorted(set(paths), key=lambda p: (os.path.basename(p).lower(), p))
 
-    def process_file(self, path):
-        """Process one file, including the bearing capacity of each processed drop."""
+    def recordings(self):
+        """The survey's files grouped into recordings (runs of files written back to back)."""
+        return find_recordings(self.files())
+
+    def process_file(self, path, previous=None, following=None):
+        """
+        Process one file, including the bearing capacity of each processed drop. `previous` and `following`
+        are the paths of the files recorded directly before and after it, used as context for drops that cross
+        a file boundary.
+        """
         cfg = self.config
+        context = [load_accel(p, self.calibration, cfg.accelerometers) if p else None for p in (previous, following)]
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
-                              manual_drops=cfg.manual_drops_for(path))
+                              manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1])
         for drop in result.drops:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index)
             if not drop.processed:
@@ -63,9 +76,26 @@ class Survey:
                 drop.bearing[area] = bearing_table(
                     drop.impulse, self.tip, drop.drop_type == "water", area, cfg.k_factors,
                     cfg.strain_rate_correction, cfg.ref_velocity, cfg.drag_coeff)
-        return result
+        return result.drop_signals()
 
-    def process(self, files=None, progress=None):
+    def tasks(self, files=None):
+        """
+        (path, previous path, next path) for each file to process, in recording order. Neighbours are only set
+        within a recording.
+        """
+        wanted = None
+        if files is not None:
+            wanted = {os.path.basename(f) for f in files} | {os.path.basename(f) + ".bin" for f in files}
+        tasks = []
+        for recording in self.recordings():
+            for i, path in enumerate(recording):
+                if wanted is not None and os.path.basename(path) not in wanted:
+                    continue
+                tasks.append((path, recording[i - 1] if i > 0 else None,
+                              recording[i + 1] if i + 1 < len(recording) else None))
+        return tasks
+
+    def process(self, files=None, progress=None, workers=1, chunk_size=16):
         """
         Process the survey.
 
@@ -73,23 +103,50 @@ class Survey:
         ----------
         files : list of str, optional
             Only process these files (names or paths), e.g. `result.needs_review()` after picking drops by hand.
+            Their neighbours are still used as context.
         progress : callable, optional
-            Called as progress(done, total, file_name) after each file, e.g. to drive a progress bar.
+            Called as progress(done, total, file_name) after each file (after each chunk with workers > 1).
+        workers : int, optional
+            Number of processes. 1 processes in this process; results are identical either way.
+        chunk_size : int, optional
+            Files per parallel task.
 
         Returns
         -------
         SurveyResult
         """
-        paths = self.files()
-        if files is not None:
-            wanted = {os.path.basename(f) for f in files} | {os.path.basename(f) + ".bin" for f in files}
-            paths = [p for p in paths if os.path.basename(p) in wanted]
-        results = []
-        for i, path in enumerate(paths, start=1):
-            results.append(self.process_file(path))
-            if progress is not None:
-                progress(i, len(paths), os.path.basename(path))
-        return SurveyResult(self.config, results)
+        tasks = self.tasks(files)
+        results = {}
+        if workers == 1:
+            for i, (path, prev, nxt) in enumerate(tasks, start=1):
+                results[path] = self.process_file(path, prev, nxt)
+                if progress is not None:
+                    progress(i, len(tasks), os.path.basename(path))
+        else:
+            chunks = [tasks[i:i + chunk_size] for i in range(0, len(tasks), chunk_size)]
+            config = self.config.to_dict()
+            done = 0
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_process_chunk, config, chunk) for chunk in chunks]
+                for future in as_completed(futures):
+                    for result in future.result():
+                        results[result.path] = result
+                        done += 1
+                    if progress is not None:
+                        progress(done, len(tasks), result.file)
+        ordered = [results[path] for path, _, _ in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
+        return SurveyResult(self.config, ordered)
+
+    def load_signals(self, file):
+        """Reload the calibrated sensors (with Time in s) of a file, e.g. for plotting."""
+        path = next(p for p in self.files() if os.path.basename(p) in (file, file + ".bin"))
+        return load_sensors(path, self.calibration)[1]
+
+
+def _process_chunk(config, tasks):
+    """Worker for parallel processing: process consecutive files of a survey."""
+    survey = Survey(SurveyConfig.from_dict(config))
+    return [survey.process_file(path, prev, nxt) for path, prev, nxt in tasks]
 
 
 def summary_stats(prefix, values, depth, decel, out):
@@ -135,7 +192,8 @@ class SurveyResult:
     def files_table(self):
         """One row per file: status, reasons, number of drops found and processed."""
         return pd.DataFrame([{"file": f.file, "status": f.status, "drops": len(f.drops),
-                              "processed_drops": sum(d.processed for d in f.drops),
+                              "processed_drops": sum(d.processed for d in f.drops), "samples": f.num_samples,
+                              "max_accel_g": f.max_accel_g, "max_pressure_kpa": f.max_pressure_kpa,
                               "reasons": "; ".join(f.reasons), "path": f.path} for f in self.files])
 
     def drops_table(self):
@@ -153,7 +211,7 @@ class SurveyResult:
                        "manual": w.manual, "drop_type": d.drop_type, "drop_type_source": d.drop_type_source,
                        "release_index": w.release, "impulse_start_index": w.impulse_start,
                        "impulse_end_index": w.impulse_end, "peak_index": w.peak,
-                       "problems": "; ".join(w.problems)}
+                       "spans_files": d.spans_files(f.num_samples), "problems": "; ".join(w.problems)}
                 if d.processed:
                     imp = d.impulse
                     depth = imp["displacement"].to_numpy()

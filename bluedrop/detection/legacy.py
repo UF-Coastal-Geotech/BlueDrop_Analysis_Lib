@@ -136,11 +136,13 @@ def find_impulse_end(accel, peak, config=LegacyDetectionConfig()):
     return peak + index[1]
 
 
-def find_impulse_start(accel, peak, config=LegacyDetectionConfig()):
-    """First sample before the peak where the smoothed jerk (g/min) exceeds the tolerance."""
-    time_min = time_minutes(len(accel))
+def find_impulse_start(accel, peak, config=LegacyDetectionConfig(), origin=0):
+    """
+    First sample before the peak where the smoothed jerk (g/min) exceeds the tolerance. `origin` is the sample
+    where time is zero (the start of the file the drop is in), which keeps the time base of the original code.
+    """
     start = max(peak - int(config.start_search_min * SAMPLES_PER_MIN), 0)
-    time = time_min[start:peak]
+    time = (np.arange(start, peak) - origin) / (SAMPLE_RATE_HZ * 60)
     window = accel[start:peak]
 
     window_size, gradient_tol = config.start_window, config.start_gradient_tol
@@ -174,13 +176,20 @@ def find_release(accel, peak, config=LegacyDetectionConfig()):
     return release[-1]
 
 
-def find_window(accel, peak, config=LegacyDetectionConfig()):
-    """Find the release and impulse of the drop at `peak`. Problems are recorded instead of raised."""
-    window = DropWindow(peak=int(peak))
-    for name, finder in [("impulse_end", find_impulse_end), ("impulse_start", find_impulse_start),
-                         ("release", find_release)]:
+def find_window(accel, peak, config=LegacyDetectionConfig(), origin=0):
+    """
+    Find the release and impulse of the drop at `peak`. Problems are recorded instead of raised.
+
+    `accel` can include neighbouring files; `origin` is where the drop's own file starts in it. The returned
+    indices are relative to `origin`, so the release is negative when it's in the previous file.
+    """
+    window = DropWindow(peak=int(peak) - origin)
+    finders = [("impulse_end", lambda: find_impulse_end(accel, peak, config)),
+               ("impulse_start", lambda: find_impulse_start(accel, peak, config, origin)),
+               ("release", lambda: find_release(accel, peak, config))]
+    for name, finder in finders:
         try:
-            setattr(window, name, int(finder(accel, peak, config)))
+            setattr(window, name, int(finder()) - origin)
         except DetectionError as err:
             window.problems.append(err.criteria)
             # The original code stopped at the first failure

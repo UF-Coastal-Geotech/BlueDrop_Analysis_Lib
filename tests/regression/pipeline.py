@@ -10,9 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from bluedrop.io import load_calibration, load_tip
-from bluedrop.pipeline import process_file, PROCESSED, NO_DROP, NEEDS_REVIEW
-from bluedrop.processing.bearing import bearing_table
+from bluedrop.pipeline import PROCESSED, NO_DROP, NEEDS_REVIEW
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -89,16 +87,19 @@ def summarize(prefix, arr, out):
                                        np.nanmax(arr), np.nanargmax(arr), np.isnan(arr).sum()])
 
 
-def run_pipeline(dataset):
+def run_pipeline(dataset, workers=1):
     """
-    Process every file of the dataset and return (file results, dict of arrays keyed by "<file>/<quantity>").
-    Only drops that were processed are included, also from files that need review.
+    Process the dataset with bluedrop.Survey and return (file results, dict of arrays keyed by
+    "<file>/<quantity>"). Only drops that were processed are included, also from files that need review.
     """
-
-    calibration = load_calibration(dataset.pffp_id, dataset.calibration_date, CALIBRATION_DIR)
-    tip = load_tip(dataset.pffp_id, "cone", dataset.tip_date, TIP_DIR)
-    names = dataset.files or sorted(f for f in os.listdir(dataset.data_dir) if f.endswith(".bin"))
-    results = [process_file(os.path.join(dataset.data_dir, n), calibration, SELECT_ACCEL) for n in names]
+    import bluedrop as bd
+    cfg = bd.SurveyConfig(data_dir=dataset.data_dir, unit=dataset.pffp_id, calibration=dataset.calibration_date,
+                          tip_date=dataset.tip_date, drop_type="water" if dataset.water_drop else "air",
+                          k_factors=K_FACTORS, files=list(dataset.files), calibration_file=CALIBRATION_DIR,
+                          tip_file=TIP_DIR)
+    survey = bd.Survey(cfg)
+    result = survey.process(workers=workers)
+    results = result.files
 
     out = {}
     for kind, status in [("processed", PROCESSED), ("no_drop", NO_DROP), ("needs_review", NEEDS_REVIEW)]:
@@ -108,9 +109,9 @@ def run_pipeline(dataset):
         if not any(d.processed for d in r.drops):
             continue
         name = r.file
-        for col in r.sensors.columns:
-            summarize(f"{name}/sensors/{col}", r.sensors[col], out)
-        summarize(f"{name}/accel", r.accel, out)
+        sensors = survey.load_signals(name)
+        for col in sensors.columns:
+            summarize(f"{name}/sensors/{col}", sensors[col], out)
         out[f"{name}/num_drops"] = np.array(len(r.drops))
 
         for drop in r.drops:
@@ -124,8 +125,7 @@ def run_pipeline(dataset):
                 out[f"{key}/impulse/{col}"] = drop.impulse[col].to_numpy(dtype=float)
             for col in drop.release.columns:
                 summarize(f"{key}/release/{col}", drop.release[col], out)
-            for area_type in ["mantle", "projected"]:
-                table = bearing_table(drop.impulse, tip, dataset.water_drop, area_type, K_FACTORS)
+            for area_type, table in drop.bearing.items():
                 for col in table.columns:
                     out[f"{key}/bearing/{area_type}/{col}"] = table[col].to_numpy(dtype=float)
     return results, out

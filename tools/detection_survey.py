@@ -17,12 +17,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from bluedrop.io import load_calibration, read_raw, UnreadableFileError
-from bluedrop.pipeline import process_file, PROCESSED, NO_DROP, NEEDS_REVIEW, UNREADABLE
+import bluedrop as bd
+from bluedrop.io import counter_range
+from bluedrop.pipeline import PROCESSED
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CALIBRATION_DIR = os.path.join(REPO_DIR, "calibration_factors", "BlueDrop_Calibration_Factors.xlsx")
-SELECT_ACCEL = ["2g_accel", "18g_accel", "50g_accel", "250g_accel"]
 PRJ_2661 = os.path.join(REPO_DIR, "test_data", "PRJ-2661")
 
 
@@ -79,41 +78,23 @@ def expected_drops(survey):
     return counts
 
 
-def counter_range(path):
-    """First and last value of the sample counter column and the number of rows, used to find files that are back
-    to back."""
-    try:
-        raw = read_raw(path)
-    except UnreadableFileError:
-        return np.nan, np.nan, 0
-    return int(raw.counter[0]), int(raw.counter[-1]), raw.num_rows
-
-
-def survey_file(path, calibration):
-    row = {"file": os.path.basename(path), "size": os.path.getsize(path)}
-    row["count_first"], row["count_last"], row["rows"] = counter_range(path)
-    result = process_file(path, calibration)
-    row["status"] = result.status
-    row["reasons"] = "; ".join(result.reasons)
-    if result.accel is not None:
-        row["max_accel_g"] = float(np.nanmax(result.accel))
-        row["max_pressure_kpa"] = float(np.nanmax(result.sensors["pore_pressure"]))
-    row["detected_drops"] = len(result.drops)
-    row["processed_drops"] = sum(d.processed for d in result.drops)
-    return row
-
-
-def run_survey(survey):
-    calibration = load_calibration(survey.pffp_id, survey.calibration_date, CALIBRATION_DIR)
+def run_survey(survey, workers=1):
+    cfg = bd.SurveyConfig(data_dir=survey.folder, unit=survey.pffp_id, calibration=survey.calibration_date,
+                          name=survey.name)
+    result = bd.Survey(cfg).process(workers=workers)
     expected = expected_drops(survey)
 
     rows = []
-    for name in sorted(f for f in os.listdir(survey.folder) if f.lower().endswith(".bin")):
-        row = survey_file(os.path.join(survey.folder, name), calibration)
-        row["survey"] = survey.name
+    for f in result.files:
+        first, last, _ = counter_range(f.path)
+        row = {"survey": survey.name, "file": f.file, "size": os.path.getsize(f.path), "rows": f.num_samples,
+               "count_first": first, "count_last": last, "status": f.status, "reasons": "; ".join(f.reasons),
+               "max_accel_g": f.max_accel_g, "max_pressure_kpa": f.max_pressure_kpa,
+               "detected_drops": len(f.drops), "processed_drops": sum(d.processed for d in f.drops),
+               "spanning_drops": sum(d.spans_files(f.num_samples) for d in f.drops if d.processed)}
         if expected:
-            row["expected_drops"] = expected.get(name, 0)
-            row["logged"] = name in expected
+            row["expected_drops"] = expected.get(f.file, 0)
+            row["logged"] = f.file in expected
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -142,6 +123,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", default="detection_survey.csv", help="CSV with one row per file")
     parser.add_argument("--surveys", nargs="*", help="Only run these surveys")
+    parser.add_argument("--workers", type=int, default=1, help="Number of processes")
     args = parser.parse_args()
 
     surveys = [s for s in prj_2661_surveys() if not args.surveys or s.name in args.surveys]
@@ -151,7 +133,7 @@ def main():
             print(f"Skipping {survey.name}, folder not found")
             continue
         print(f"Running {survey.name}")
-        results.append(run_survey(survey))
+        results.append(run_survey(survey, args.workers))
     df = pd.concat(results, ignore_index=True)
     df.to_csv(args.out, index=False)
     pd.set_option("display.width", 250)
