@@ -131,3 +131,11 @@ def test_find_qNet_dry_2_uses_rel_density_params():
 
     np.testing.assert_allclose(find_qNet_dry_2(qNet_d, qNet_dyn, depth, V, rel_density_params=params), expected)
     assert not np.isclose(find_qNet_dry_2(qNet_d, qNet_dyn, depth, V), expected)
+
+
+def test_parabola_tip_from_tip_sheet():
+    # radius_coeff is a length (r^2 = radius_coeff * depth) stored in cm in the tip sheet
+    from bluedrop.io.tips import load_tip
+    tip = load_tip(3, "parabola", "April_2024")
+    np.testing.assert_allclose(np.sqrt(tip["radius_coeff"] * tip["tip_height"]), tip["base_radius"], rtol=1e-3)
+    assert tip["base_radius"] == pytest.approx(0.04375)
