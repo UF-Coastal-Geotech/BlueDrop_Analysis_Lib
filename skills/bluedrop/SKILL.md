@@ -89,7 +89,7 @@ bearing = bearing_table(drop.impulse, tip, water_drop=True, area_type="mantle", 
 - Accelerometers are stitched per sample: smallest-range sensor that contains the largest reading magnitude, the
   largest-range sensor when all are saturated.
 - Detection: peaks in the stitched acceleration, cross-checked against pore pressure derivative peaks; a count
-  mismatch marks the file funky. Release = first ~1 g point before the peak; impulse start/end by gradient
+  mismatch marks the file for review. Release = first ~1 g point before the peak; impulse start/end by gradient
   tolerances. Tolerances are hardcoded and unit dependent (issues #6, #14); release can land in a pre-impact peak
   (#9).
 - q_sbc columns: `qsbc_<area[:4]>_<k>` for `log`, `qsbc_<area[:4]>_<type>_<k>` for `Brilli`, `invHyperSin`,
