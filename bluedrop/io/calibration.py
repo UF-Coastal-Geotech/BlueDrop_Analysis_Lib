@@ -2,7 +2,7 @@
 Calibration factors that convert raw counts to engineering units: value = (raw + offset) / scale. Accelerometers
 convert to g and the pressure sensor to psi.
 
-The factors live in `calibration_factors/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_<id>`)
+The factors live in `bluedrop/data/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_<id>`)
 with `<date>_offset`, `<date>_scale` and `<date>_sample_shift` columns. The sample shift lines channels up in time:
 the 50g and 250g sensors record events one sample after the 2g and 18g sensors (issue #8), so their shift is +1
 (`tools/estimate_sensor_shifts.py` measures it).
@@ -17,8 +17,9 @@ from bluedrop.io.raw import SENSOR_COLUMNS
 
 PSI_TO_KPA = 6.89476
 
-DEFAULT_CALIBRATION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                        "calibration_factors", "BlueDrop_Calibration_Factors.xlsx")
+# Shipped with the package; pass another file to use your own
+DEFAULT_CALIBRATION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data",
+                                        "BlueDrop_Calibration_Factors.xlsx")
 
 
 @dataclass

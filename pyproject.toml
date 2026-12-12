@@ -1,20 +1,21 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=64", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bluedrop"
-version = "0.2.0.dev0"
+dynamic = ["version"]
 description = "Processing and analysis of BlueDrop portable free fall penetrometer (PFFP) data"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.10"
 license = { text = "MIT" }
+authors = [{ name = "UF Coastal Geotech" }]
 dependencies = [
-    "numpy>=1.26",
-    "pandas>=2.2",
-    "scipy>=1.13",
-    "matplotlib>=3.8",
-    "plotly>=5.20",
+    "numpy>=2.0",
+    "pandas>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.7",
+    "plotly>=5.15",
     "openpyxl>=3.1",
 ]
 
@@ -34,7 +35,14 @@ Repository = "https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib"
 include = ["bluedrop*", "BlueDrop_db_lib*"]
 
 [tool.setuptools.package-data]
+"bluedrop" = ["data/*.xlsx"]
 "bluedrop.machine_learning" = ["machine_learning_models/*.joblib"]
+
+[tool.setuptools_scm]
+# Version from the latest git tag (vX.Y.Z). Work on a branch whose name contains "feature" is a dev version of the
+# next minor release, e.g. 0.2.0.devN on feature/restructure-v0.2 after the v0.1.0 tag.
+version_scheme = "python-simplified-semver"
+version_file = "bluedrop/_version.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

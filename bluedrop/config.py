@@ -177,14 +177,18 @@ class SurveyConfig:
     # ---------- Saving and loading ----------
 
     def to_dict(self):
+        from bluedrop import __version__
         data = asdict(self)
         data["config_version"] = CONFIG_VERSION
+        # The library version that wrote the config, so results can be traced to the code that made them
+        data["bluedrop_version"] = __version__
         return data
 
     @classmethod
     def from_dict(cls, data):
         data = dict(data)
         version = data.pop("config_version", CONFIG_VERSION)
+        data.pop("bluedrop_version", None)
         if version > CONFIG_VERSION:
             raise ValueError(f"Config version {version} is newer than this library supports ({CONFIG_VERSION})")
         known = {f.name for f in fields(cls)}

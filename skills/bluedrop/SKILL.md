@@ -6,8 +6,10 @@ description: Working with the BlueDrop Analysis Library (UF Coastal Geotech) and
 # BlueDrop Analysis Library
 
 Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `bluedrop/` (`from bluedrop.io import ...`;
-it was `lib` before the restructure). Install with `pip install -e .` from the repo root.
-Conda env: `PFFP_Analysis` (`conda env create --file environment_linux.yml`). `conda run` does not pass stdin, so
+it was `lib` before the restructure). Install: `pip install git+https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib`,
+or for development `conda env create --file environment.yml` (env `PFFP_Analysis`, editable install). Python 3.10+.
+Versions from git tags (setuptools-scm); `bd.__version__` is saved in every config.json. Spreadsheets ship in
+`bluedrop/data/`. `conda run` does not pass stdin, so
 write scripts to a file instead of using heredocs with `conda run ... python -`.
 
 ## Working rules
@@ -47,7 +49,7 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 
 ## Calibration
 
-`calibration_factors/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_1`, `_2`, `_3`, `_9`), columns
+`bluedrop/data/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_1`, `_2`, `_3`, `_9`), columns
 `<date>_offset` / `<date>_scale`. Load with `bluedrop.io.load_calibration(unit, "<date>")`.
 
 | Unit | Columns | Source |
@@ -64,7 +66,7 @@ This picks the right calibration on every dataset where it's known: `bluedrop id
 measured (every unit/year measured has it: BD1 2019/2021, BD2 2018/2021/2023, BD3 2017-2021), 0 = not measured
 (BD1 March_2023, BD9 October_2023); estimate with
 `python -m tools.estimate_sensor_shifts --data-dir D --unit U --calibration C`.
-Tip properties: `calibration_factors/BluedDrop_Cone_Values.xlsx` (cone / parabola / blunt, `April_2024`). The
+Tip properties: `bluedrop/data/BlueDrop_Cone_Values.xlsx` (cone / parabola / blunt, `April_2024`). The
 parabola `radius_coeff` is a length in cm (r^2 = radius_coeff * depth).
 The tip sheet has formula cells (cone `tip_height` = `=8.48-0.93`): saving it with openpyxl drops the cached
 values and pandas then reads NaN. Edit those workbooks in Excel/LibreOffice or by editing the sheet XML.

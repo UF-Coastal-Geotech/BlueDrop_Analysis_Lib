@@ -48,7 +48,7 @@ Counts convert to engineering units with
 $ "value" = ("raw" + "offset") / "scale" $
 
 giving g for the accelerometers and psi for the pressure (converted to kPa with
-6.89476). The factors are in `calibration_factors/BlueDrop_Calibration_Factors.xlsx`,
+6.89476). The factors are in `bluedrop/data/BlueDrop_Calibration_Factors.xlsx`,
 one sheet per unit (`bluedrop_<id>`) with `<date>_offset`, `<date>_scale` and
 `<date>_sample_shift` columns. MATLAB processing scripts write the conversion as
 $("raw" - c) \/ "scale"$, so $"offset" = -c$.
@@ -82,7 +82,7 @@ survey (see Known Issues).
 
 == Tip properties
 
-`calibration_factors/BluedDrop_Cone_Values.xlsx` holds the mass, tip height,
+`bluedrop/data/BlueDrop_Cone_Values.xlsx` holds the mass, tip height,
 base radius, tip radius, parabola coefficient and volume of each tip (cone,
 parabola, blunt) per unit, in cm, kg and m³. #fn("bluedrop.io.load_tip") converts
 them to SI. For the parabola tip the radius at depth $d$ is

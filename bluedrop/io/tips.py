@@ -1,5 +1,5 @@
 """
-Tip (cone, parabola, blunt) properties from `calibration_factors/BluedDrop_Cone_Values.xlsx`, one sheet per unit
+Tip (cone, parabola, blunt) properties from `bluedrop/data/BlueDrop_Cone_Values.xlsx`, one sheet per unit
 with a `<tip type>_<date>` column. Lengths in the sheet are in cm and converted to m here.
 """
 from dataclasses import dataclass
@@ -10,8 +10,9 @@ import pandas as pd
 from bluedrop.general_functions.global_constants import ALLOWED_TIP_TYPES_LIST
 from bluedrop.general_functions.helper_functions import convert_length_units, convert_mass_units
 
-DEFAULT_TIP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                "calibration_factors", "BluedDrop_Cone_Values.xlsx")
+# Shipped with the package; pass another file to use your own
+DEFAULT_TIP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data",
+                                "BlueDrop_Cone_Values.xlsx")
 
 # Properties that are lengths, radius_coeff too since radius^2 = radius_coeff * depth
 LENGTH_PROPERTIES = {"cone": ["tip_height", "base_radius", "tip_radius"],

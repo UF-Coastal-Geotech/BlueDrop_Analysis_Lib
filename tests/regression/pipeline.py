@@ -14,8 +14,8 @@ from bluedrop.pipeline import PROCESSED, NO_DROP, NEEDS_REVIEW
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE_DIR = os.path.dirname(os.path.abspath(__file__))
-CALIBRATION_DIR = os.path.join(REPO_DIR, "calibration_factors", "BlueDrop_Calibration_Factors.xlsx")
-TIP_DIR = os.path.join(REPO_DIR, "calibration_factors", "BluedDrop_Cone_Values.xlsx")
+from bluedrop.io.calibration import DEFAULT_CALIBRATION_FILE as CALIBRATION_DIR
+from bluedrop.io.tips import DEFAULT_TIP_FILE as TIP_DIR
 
 SELECT_ACCEL = ["2g_accel", "18g_accel", "50g_accel", "250g_accel"]
 K_FACTORS = [0.2, 0.5, 0.9, 1.2, 1.5]

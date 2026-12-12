@@ -1,0 +1,12 @@
+# Conda environment for working on the library. Create it from the repository root with
+#   conda env create --file environment.yml
+# which also installs bluedrop in editable mode. Dependencies are listed in pyproject.toml.
+name: PFFP_Analysis
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10
+  - pip
+  - jupyterlab
+  - pip:
+      - -e .[test,docs]
