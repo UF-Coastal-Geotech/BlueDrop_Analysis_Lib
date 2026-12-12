@@ -3,7 +3,6 @@ import numpy as np
 
 # Libary imports
 from bluedrop.mechanics_functions.general_geotech_funcs import calc_cambridge_mean_eff_stress
-from bluedrop.general_functions.global_constants import DEBUG
 
 def  calc_Albatal_rel_density(max_deceleration):
     """
@@ -114,15 +113,6 @@ def calc_Jamiolkowski_relative_density(qNet_dry, depth, soil_unit_wt = 17.81, wa
     # Calc the insid of the parenthesis
     inside = qNet_dry/(C0 * (mean_eff_stress**C1))
 
-    # if DEBUG:
-    #     print("Inside the parenthesis: {}".format(inside))
-    #     print("sigma_1: {:.2f}".format(sigma_1))
-    #     print("Mean effective stress: {:.2f}".format(mean_eff_stress))
 
     # Calc the relative density
     return 1/C2 * np.log(inside)
-
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass

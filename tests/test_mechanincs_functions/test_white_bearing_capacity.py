@@ -10,7 +10,7 @@ import scipy
 from scipy.optimize import fsolve
 
 # Libary imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 from bluedrop.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
 from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density                                             
 # Standard imports

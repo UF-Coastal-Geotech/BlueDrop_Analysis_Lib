@@ -47,8 +47,4 @@ def calc_firmness_factor(gravity, max_deceleration, total_penetration_time, impa
     
     """
 
-    return max_deceleration/(gravity * total_penetration_time * impact_velocity)                                           
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass
+    return max_deceleration/(gravity * total_penetration_time * impact_velocity)

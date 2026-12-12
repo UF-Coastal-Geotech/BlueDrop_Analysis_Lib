@@ -129,19 +129,3 @@ def calc_corrected_water_depth(uncorrected_depth, velocity, gravity):
     """
 
     pass
-
-if __name__ == "__main__":
-    # Calc a test run of the equation
-
-    # Answer should be 24
-    drag = calc_drag_force(rho_fluid=1, velocity=2, drag_coeff=3, cross_section_area=4)
-    
-    # Store the correc answer for the above input vals
-    correct_ans = 23
-
-    print(f"Drag force: {drag}")
-    if drag == correct_ans:
-        print("Answer is correct")
-    else:
-        raise ValueError(f"Calculated value is {drag} correct answer is {correct_ans}")
-

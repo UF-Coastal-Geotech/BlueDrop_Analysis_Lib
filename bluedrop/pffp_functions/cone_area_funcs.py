@@ -174,7 +174,7 @@ def calcFFPBluntContactArea(penetrationDepth, tipHeight, baseRadius, areaCalcTyp
     return area
 
 def calcParabolicContactArea(penetrationDepth, tipHeight, areaCalcType, radius_coeff = 2.4184):
-    """
+    r"""
     Purpose: Calc the contact area for the parabolic type of  the bluedrop
 
     where:

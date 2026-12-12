@@ -5,7 +5,7 @@ import numpy as np
 from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def calc_consolidation_coeff(diameter, t_50, T_50 = 0.6):
-    """
+    r"""
     Calculate the consolidation coefficient (c_h).
 
     This function computes the consolidation coefficient based on the given diameter, time to 50% pore pressure
@@ -33,7 +33,7 @@ def calc_consolidation_coeff(diameter, t_50, T_50 = 0.6):
     The consolidation coefficient is calculated using the following equation:
     
     .. math::
-        c_{h} = \\frac{D^{2} T_{50}}{t_{50}}
+        c_{h} = \frac{D^{2} T_{50}}{t_{50}}
 
     where:
         - :math:`D` is the diameter of the penetrating object.
@@ -50,7 +50,7 @@ def calc_consolidation_coeff(diameter, t_50, T_50 = 0.6):
     return ((diameter**2) * T_50)/t_50
 
 def calc_dimensionless_velocity(v, D, coeff_consolidation):
-    """
+    r"""
     Calculate the dimensionless velocity (V).
 
     Parameters
@@ -75,7 +75,7 @@ def calc_dimensionless_velocity(v, D, coeff_consolidation):
     The dimensionless velocity is calculated using the equation:
     
     .. math::
-        V = \\frac{v \\cdot D}{c_{h}}
+        V = \frac{v \cdot D}{c_{h}}
     
     where:
     
@@ -89,7 +89,7 @@ def calc_dimensionless_velocity(v, D, coeff_consolidation):
     return v * D/coeff_consolidation
 
 def calc_cambridge_mean_eff_stress(sigma_1, sigma_2, sigma_3):
-    """
+    r"""
     Calculate the Cambridge mean effective stress (p').
 
     Parameters
@@ -114,20 +114,20 @@ def calc_cambridge_mean_eff_stress(sigma_1, sigma_2, sigma_3):
     The Cambridge mean effective stress is calculated using the equation:
     
     .. math::
-        p' = \\frac{{\sigma'_{1} + \sigma'_{2} + \sigma'_{3}}}{{3}}
+        p' = \frac{{\sigma'_{1} + \sigma'_{2} + \sigma'_{3}}}{{3}}
     
     where:
         - :math:`p'`           : Cambridge mean effective stress.
-        - :math:`\\sigma'_{1}` : Effective stress 1.
-        - :math:`\\sigma'_{3}` : Effective stress 3.
-        - :math:`\\sigma'_{2}` : Effective stress 2.
+        - :math:`\sigma'_{1}` : Effective stress 1.
+        - :math:`\sigma'_{3}` : Effective stress 3.
+        - :math:`\sigma'_{2}` : Effective stress 2.
 
     """
 
     return (sigma_1 +sigma_2 + sigma_3)/3
 
 def calc_white_failure_mean_eff_stress(relative_density, Q = 10):
-    """
+    r"""
     Calculate the mean effective stress at failure (p'_{f}).
 
     Parameters
@@ -150,7 +150,7 @@ def calc_white_failure_mean_eff_stress(relative_density, Q = 10):
     The mean effective stress at failure is calculated using the equation:
     
     .. math::
-        p'_{f} = e^{Q - \\frac{1}{I_{D}}}
+        p'_{f} = e^{Q - \frac{1}{I_{D}}}
     
     where:
         - :math:`p'_{f}` : Mean effective stress at failure.
@@ -164,7 +164,7 @@ def calc_white_failure_mean_eff_stress(relative_density, Q = 10):
     return np.exp( Q - 1/relative_density )
 
 def calc_mohr_coulomb_su(failure_mean_eff_stress, phi_cv = 32):
-    """
+    r"""
     Calculate the undrained strength (s_{u}) assuming a Mohr-Coulomb failure envelope.
 
     Parameters
@@ -187,12 +187,12 @@ def calc_mohr_coulomb_su(failure_mean_eff_stress, phi_cv = 32):
     The undrained strength is calculated using the equation:
     
     .. math::
-        s_{u} = \\frac{1}{2} p'_{f} \\frac{6 \\sin(\\phi_{cv})}{3 - \\sin(\\phi_{cv})}
+        s_{u} = \frac{1}{2} p'_{f} \frac{6 \sin(\phi_{cv})}{3 - \sin(\phi_{cv})}
 
     where:
         - :math:`s_{u}`     : Undrained strength.
         - :math:`p'_{f}`    : Mean effective stress at failure.
-        - :math:\\phi_{cv}` : Friction angle at constant volume (in degrees).
+        - :math:\phi_{cv}` : Friction angle at constant volume (in degrees).
 
     """
 
@@ -205,7 +205,7 @@ def calc_mohr_coulomb_su(failure_mean_eff_stress, phi_cv = 32):
     return 0.5 * failure_mean_eff_stress * inside
 
 def calc_Jaky_at_rest(phi_prime):
-    """
+    r"""
     Calculate at rest earth pressure coefficient (k_{0}) using Jaky relationship.
 
     Parameters
@@ -230,7 +230,7 @@ def calc_Jaky_at_rest(phi_prime):
 
     where:
         - :math:`k_{0}`     : Coefficient of At Rest Lateral Earth Pressure
-        - :math:\\phi_prime`      : Effective friction angle
+        - :math:\phi_prime`      : Effective friction angle
 
     """
 
@@ -241,7 +241,3 @@ TODO: These are the functions that I want to add:
     - Jaky 1- sin(phi')
     - k0 as a function of effective stress (Never total stress)
     - """
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass

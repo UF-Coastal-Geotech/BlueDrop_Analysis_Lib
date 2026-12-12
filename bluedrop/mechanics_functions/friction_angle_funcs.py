@@ -123,7 +123,3 @@ def calc_Alabatal_friction_angle(relative_density, unit_weight, max_depth, atmos
     phi = calc_Duncan_friction_angle(relative_density, unit_weight, max_depth, Alabatal_coeff, atmospheric_pressure)
 
     return phi
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass

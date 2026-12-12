@@ -43,12 +43,14 @@
 - Together these make `pffpDataFolder.analyze_all_files()` about 70x faster on the Mouth_1 data (30 s to 0.4 s). Output is unchanged.
 
 ### Removed
+- Dead code left over from the old classes: `general_functions.helper_functions` `create_folder_if_not_exists`, `apply_mask_to_list`, `progress_bar`, `convert_time_units`, `convert_accel_units`; `global_constants.test_func` and `DEBUG` (it was `True`, so `calc_qNet_dyn_at_vel` printed debug output on every call); empty or broken `if __name__ == "__main__"` blocks in the mechanics, geometry and helper modules; the empty `Mouth_1.zip`; `setup_instructions.md` (an older copy of the README setup steps).
 - `bluedrop.data_classes` (`pffpDataFolder`, `pffpFile`, `Drop`, `BinaryFile`, `File`, `Folder`, `TypeMixin`, `exceptions`), `bluedrop.signal_processing` and `general_functions.arrayIO`, replaced by the modules above. Notebooks in `Examples/` still use the old classes and will be rewritten for the new API.
 - `BinaryFile.read_binary()`: replaced by `read_binary_integers()`.
 - `TypeMixin.binary_arr_2_integer_arr()`: replaced by `BinaryFile.read_binary_integers()`.
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.
 
 ### Fixed
+- Invalid escape sequences in docstrings (SyntaxWarnings on import).
 - Time offset between accelerometers (#8): the 50g and 250g channels record events one sample (0.5 ms) after the 2g and 18g channels, measured on BlueDrop 3 (Texas_2018, Sequim_2021) and BlueDrop 2 (Texas_2018), 50g against 18g best aligned at +1 sample in 118 of 133 impacts. The calibration sheet has new `<date>_sample_shift` columns (50g and 250g: +1 where measured, 0 where not measured) and `calibrate()` applies them. This removes the 0.5-1 g step where the stitched record switches from the 18g to the 50g sensor (largest dip while the deceleration rises: median 0.24 g -> 0 in the Brazos regression drops). Drop windows, impact velocity and max deceleration are unchanged; penetration depth changes by -0.8 % (median), at most -2 %. Mouth_1 impacts stay below 18 g and don't change. `tools/estimate_sensor_shifts.py` measures the shifts for a calibration.
 - Sample times were `linspace(0, 1, N)` minutes, which spaces 120,000 samples 60/119,999 s apart instead of 1/2000 s (0.0008% too long). Times are now `i / 2000` s (`SAMPLE_RATE_HZ`). Velocities and depths change by ~1e-5. The impulse start moves by one sample on about half the regression drops because detection thresholds are compared against time derivatives; impact velocity changes by < 0.1% and depth by < 5% on those drops, but max qDyn can change a lot (see the note on max qDyn in the manual).
 - Drag force used the base radius as the frontal area instead of the base area, pi * r^2 (#18). Only affects results with a non-zero `drag_coeff`.

@@ -2,7 +2,7 @@
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 from bluedrop.mechanics_functions.fluid_funcs import calc_drag_force
 
 def calc_air_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal_area, soil_contact_area, 
@@ -326,7 +326,3 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     qsbc = qDyn / f_SR
     
     return qsbc
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass

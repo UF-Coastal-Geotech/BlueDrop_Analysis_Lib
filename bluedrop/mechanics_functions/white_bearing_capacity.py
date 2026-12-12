@@ -3,7 +3,7 @@ import numpy as np
 from scipy.optimize import fsolve
 
 # Libary imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 from bluedrop.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
 from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
 
@@ -89,7 +89,6 @@ def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measu
     - `calc_qNet_undrained`: Calculates the net bearing resistance under undrained conditions.
     - `calc_white_qNet_dyn`: Calculates the dynamic net bearing resistance using the White method.
 
-    If debugging (`DEBUG`) is enabled, the function prints intermediate results, such as the calculated dimensionless velocities, relative density, and dry bearing resistance.
 
     Example
     -------
@@ -133,13 +132,6 @@ def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measu
 
     # Calc the dynamic bearing resistance at the wanted velocity
     wanted_qNet_dyn = calc_white_qNet_dyn(qNet_ud, qNet_dry, wanted_V, V_50)
-
-    if DEBUG:
-        print("Current V", current_V)
-        print("Relative Density", relative_density)
-        print("Current dimension less velocity", current_V)
-        print("Dry bearing resistance (qNet_dry)", qNet_dry)
-        print("wanted dimensionless V", wanted_V)
 
     return wanted_qNet_dyn
 

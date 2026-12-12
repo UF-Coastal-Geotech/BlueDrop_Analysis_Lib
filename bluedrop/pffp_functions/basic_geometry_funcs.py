@@ -3,7 +3,7 @@ from numpy import sqrt as np_sqrt
 from bluedrop.general_functions.global_constants import PI_CONST
 
 def calcCylinderSurfaceArea(radius, height):
-    """
+    r"""
     Purpose: Calculates the Surface area of a cylinder
     where:
         radius: Radius of the cylinder
@@ -149,7 +149,3 @@ def calcParabolaSurfaceArea(depth, radius_coeff):
     area = 4/3 * PI_CONST/radius_coeff * ( (radius_coeff * depth + radius_coeff**2/4)**(3/2) - (radius_coeff**2/4)**(3/2) )
 
     return area
-
-if __name__ == "__main__":
-    # Add some testing here
-    pass
