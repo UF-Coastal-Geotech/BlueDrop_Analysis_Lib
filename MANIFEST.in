@@ -1,0 +1,5 @@
+# Keep raw BlueDrop data and test baselines out of the source distribution (setuptools-scm would add every
+# tracked file); the installed package never contains them.
+prune Mouth_1
+prune test_data
+global-exclude *.bin *.npz
