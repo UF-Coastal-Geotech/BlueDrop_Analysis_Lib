@@ -19,19 +19,29 @@
   table.hline(),
 )
 
-```python
-from bluedrop.io import load_calibration, load_tip
-from bluedrop.pipeline import process_file
-from bluedrop.processing.bearing import bearing_table
+Processing a survey:
 
-calibration = load_calibration(3, "Texas_2018")
-tip = load_tip(3, "cone", "April_2024")
-result = process_file("bLog0595.bin", calibration)
-result.status, result.reasons
-drop = result.drops[0]
-bearing = bearing_table(drop.impulse, tip, water_drop=True, area_type="mantle",
-                        k_factors=[0.5, 1.0])
+```python
+import bluedrop as bd
+
+cfg = bd.SurveyConfig(data_dir="BD 3 Brazos River July 19 bin files",
+                      unit=3, calibration="Texas_2018",
+                      tip_type="cone", tip_date="April_2024",
+                      k_factors=[0.5, 1.0])
+cfg.set_drop_type("air", files=["bLog04FC"])     # overrides, saved with the config
+result = bd.Survey(cfg).process()
+
+result.files_table()      # status (processed, no_drop, needs_review, unreadable) and reasons
+result.drops_table()      # one row per drop: impact velocity, depth, bearing summaries
+result.needs_review()     # files to look at by hand
+result.save("outputs/brazos")
 ```
+
+A file that might contain a drop is never classified `no_drop`: if a drop can't be
+processed automatically the file is marked `needs_review`, its other drops are still
+processed, and the reason is recorded. After picking a drop by hand with
+`cfg.add_manual_drop(file, release, impulse_start, impulse_end)` the file can be
+reprocessed with `bd.Survey(cfg).process(files=[file])`.
 
 The full function-level API reference is generated with Sphinx and hosted at
 #link("https://bluedrop-analysis-lib.readthedocs.io")[Read the Docs].

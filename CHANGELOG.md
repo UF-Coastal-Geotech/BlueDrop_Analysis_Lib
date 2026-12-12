@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Survey layer, step 2 of the restructure (`import bluedrop as bd`):
+  - `bd.SurveyConfig`: all settings for a survey, built in code and saved/loaded as JSON (unknown keys raise an error). Drop type per survey, file or drop (`set_drop_type`), and hand picked drops (`add_manual_drop`) that replace detection for a file.
+  - `bd.Survey(config).process(files=None, progress=None)` returns a `SurveyResult` with `files_table()` (status and reasons per file), `drops_table()` (window, drop type and its source, impact velocity, max deceleration, penetration depth, and per bearing column the max, the value at max deceleration, the median over the loading phase and the depth of the max), `needs_review()`, `drop_profile()`, `save(output_dir)` (config.json, files.csv, drops.csv, one profile CSV per drop; the data folder is never changed) and `export_review_folder()` (copies the files that need review).
+  - Acceleration peaks without a matching pressure drop are listed as candidate drops with their detected window, marked "no matching pressure drop" and not processed, so a reviewer can see where they are.
 - New processing API, step 1 of the restructure:
   - `bluedrop.io`: `read_raw` (raw counts, keeps the sample counter, ignores an incomplete last row, raises `UnreadableFileError` for empty files), `load_calibration` / `calibrate`, `load_tip` (tip properties in SI units).
   - `bluedrop.processing`: `stitch_accelerometers`, `integrate_drop`, `bearing_table` (contact area, qDyn, qsbc).

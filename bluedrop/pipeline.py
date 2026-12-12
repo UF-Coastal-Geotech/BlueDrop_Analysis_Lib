@@ -38,12 +38,19 @@ class DropResult:
         Sample indices of the release and impulse.
     release, impulse : pandas.DataFrame or None
         Integrated profiles from release and from impulse start (see `integrate_drop`), None if not processed.
+    drop_type, drop_type_source : str
+        "water" or "air", and where it came from. Set by the survey.
+    bearing : dict
+        Bearing table (see `bearing_table`) per area type. Set by the survey.
     """
     file: str
     index: int
     window: DropWindow
     release: pd.DataFrame = None
     impulse: pd.DataFrame = None
+    drop_type: str = None
+    drop_type_source: str = None
+    bearing: dict = field(default_factory=dict)
 
     @property
     def processed(self):
@@ -88,7 +95,7 @@ def load_sensors(path, calibration):
 
 
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
-                 detection=legacy.LegacyDetectionConfig()):
+                 detection=legacy.LegacyDetectionConfig(), manual_drops=()):
     """
     Read, calibrate, detect and integrate every drop in one file.
 
@@ -99,6 +106,9 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     accelerometers : sequence of str, optional
         Accelerometers used for the stitched acceleration.
     detection : LegacyDetectionConfig, optional
+    manual_drops : sequence, optional
+        Hand picked drops (objects with release, impulse_start and impulse_end sample indices). When given they
+        replace detection for this file.
 
     Returns
     -------
@@ -116,25 +126,45 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
 
     accel = stitch_accelerometers(sensors, list(accelerometers))
     result.accel = accel
-    peaks, problems = legacy.find_drop_peaks(accel, sensors["pore_pressure"].to_numpy(), detection)
+
+    if manual_drops:
+        time_s = sensors["Time"].to_numpy()
+        for i, m in enumerate(sorted(manual_drops, key=lambda m: m.release), start=1):
+            peak = m.impulse_start + int(np.argmax(accel[m.impulse_start:m.impulse_end]))
+            window = DropWindow(peak=peak, release=m.release, impulse_start=m.impulse_start,
+                                impulse_end=m.impulse_end, manual=True)
+            drop = DropResult(file=name, index=i, window=window)
+            drop.release, drop.impulse = integrate_drop(accel, window, time_s)
+            result.drops.append(drop)
+        result.status = PROCESSED
+        result.reasons.append("drops picked by hand")
+        return result
+    peaks, problems, unconfirmed = legacy.find_drop_peaks(accel, sensors["pore_pressure"].to_numpy(), detection)
     result.reasons.extend(problems)
-    if len(peaks) == 0 and (not problems or np.nanmax(accel) < detection.min_peak_g):
+    if len(peaks) == 0 and len(unconfirmed) == 0 and (not problems or np.nanmax(accel) < detection.min_peak_g):
         # Without an acceleration peak large enough to be an impact there's no drop, even if the pressure
         # changed (e.g. the probe was lowered or raised). The pressure reason stays in `reasons`.
         return result
 
-    for i, peak in enumerate(peaks, start=1):
-        drop = DropResult(file=name, index=i, window=legacy.find_window(accel, peak, detection))
-        result.drops.append(drop)
+    # Unconfirmed peaks are listed as candidate drops so a reviewer can see where they are, but they aren't
+    # processed automatically
+    candidates = sorted([(int(p), True) for p in peaks] + [(int(p), False) for p in unconfirmed])
+    for i, (peak, confirmed) in enumerate(candidates, start=1):
+        window = legacy.find_window(accel, peak, detection)
+        if not confirmed:
+            window.problems.insert(0, "no matching pressure drop")
+        result.drops.append(DropResult(file=name, index=i, window=window))
 
     # Drops with a complete window are processed even when the file needs review, so only the uncertain parts
     # have to be looked at again
     for drop in result.drops:
+        if "no matching pressure drop" in drop.window.problems:
+            continue
         if drop.window.complete:
             drop.release, drop.impulse = integrate_drop(accel, drop.window, sensors["Time"].to_numpy())
         else:
             result.reasons.extend(f"drop {drop.index}: {p} not found" for p in drop.window.problems)
 
-    complete = all(d.processed for d in result.drops)
+    complete = all(d.processed for d in result.drops) and len(unconfirmed) == 0
     result.status = PROCESSED if complete and not problems else NEEDS_REVIEW
     return result

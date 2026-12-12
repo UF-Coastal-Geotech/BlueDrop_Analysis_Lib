@@ -94,9 +94,11 @@ def find_drop_peaks(accel, pressure, config=LegacyDetectionConfig()):
         Sample index of each drop peak.
     problems : list of str
         Reasons the file needs review, empty when detection agreed.
+    unconfirmed : numpy.ndarray
+        Acceleration peaks without a matching pressure drop (only with the pressure check).
     """
     time_min = time_minutes(len(accel))
-    problems = []
+    problems, unconfirmed = [], []
 
     if config.use_pore_pressure and np.max(pressure > config.pressure_check_min_kpa):
         max_accel = np.max(accel)
@@ -105,7 +107,7 @@ def find_drop_peaks(accel, pressure, config=LegacyDetectionConfig()):
         peaks = find_peaks_separated(accel, min_height, config.peak_separation_min)
 
         pressure_times = pressure_drop_times(pressure, time_min, config)
-        keep, unconfirmed = [], []
+        keep = []
         for peak in peaks:
             matches = np.where(np.abs(pressure_times - time_min[peak]) < config.pressure_match_min)[0]
             if len(matches) == 0:
@@ -123,7 +125,7 @@ def find_drop_peaks(accel, pressure, config=LegacyDetectionConfig()):
             problems.append(f"{len(peaks)} acceleration drops but {len(pressure_times)} pressure drops")
     else:
         peaks = find_peaks_separated(accel, config.peak_height_no_pressure_g, config.peak_separation_no_pressure_min)
-    return peaks, problems
+    return peaks, problems, np.array(unconfirmed, dtype=int)
 
 
 def find_impulse_end(accel, peak, config=LegacyDetectionConfig()):

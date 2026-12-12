@@ -1,0 +1,200 @@
+"""
+Survey settings. A `SurveyConfig` is built in code and saved as JSON next to the results so a survey can be
+reprocessed exactly the same way.
+
+    cfg = SurveyConfig(data_dir="...", unit=3, calibration="Texas_2018")
+    cfg.set_drop_type("air", files=["bLog04FC"])
+    cfg.save("outputs/brazos/config.json")
+    cfg = SurveyConfig.load("outputs/brazos/config.json")
+"""
+from dataclasses import asdict, dataclass, field, fields
+import json
+import os
+
+from bluedrop.detection.legacy import LegacyDetectionConfig
+from bluedrop.io.calibration import DEFAULT_CALIBRATION_FILE
+from bluedrop.io.tips import DEFAULT_TIP_FILE
+
+CONFIG_VERSION = 1
+DROP_TYPES = ("water", "air")
+
+
+def file_key(name):
+    """File name with .bin added if missing, so "bLog04FC" and "bLog04FC.bin" refer to the same file."""
+    name = os.path.basename(name)
+    return name if name.lower().endswith(".bin") else name + ".bin"
+
+
+@dataclass
+class DropTypeOverride:
+    """Force the drop type of a whole file (drop=None) or of one drop in it."""
+    drop_type: str
+    file: str
+    drop: int = None
+
+
+@dataclass
+class ManualDrop:
+    """
+    A drop picked by hand. Indices are samples from the start of the file. When a file has manual drops they
+    replace the detected drops of that file.
+    """
+    file: str
+    release: int
+    impulse_start: int
+    impulse_end: int
+
+
+@dataclass
+class SurveyConfig:
+    """
+    Everything needed to process a survey folder.
+
+    Attributes
+    ----------
+    data_dir : str
+        Folder with the raw .bin files.
+    unit : int
+        BlueDrop unit id (sheet `bluedrop_<unit>` of the calibration and tip spreadsheets).
+    calibration : str
+        Calibration name, e.g. "Texas_2018".
+    name : str
+        Survey name, defaults to the folder name.
+    tip_type, tip_date : str
+        Tip column `<tip_type>_<tip_date>` of the tip spreadsheet.
+    drop_type : {"water", "air"}
+        Drop type for drops without an override.
+    accelerometers : list of str
+        Accelerometers used for the stitched acceleration.
+    area_types : list of str
+        Contact areas to calculate bearing capacity for ("mantle", "projected").
+    strain_rate_correction : str
+        "log", "Brilli", "invHyperSin" or "powerLaw".
+    k_factors : list of float
+        Strain rate factors to calculate q_sbc for.
+    ref_velocity : float
+        Reference velocity of the strain rate correction (m/s).
+    drag_coeff : float
+        Drag coefficient of the probe.
+    rho_water, rho_air : float
+        Fluid densities (kg/m^3).
+    recursive : bool
+        Also process .bin files in subfolders.
+    detection : LegacyDetectionConfig
+        Drop detection tolerances.
+    drop_type_overrides : list of DropTypeOverride
+    manual_drops : list of ManualDrop
+    """
+    data_dir: str
+    unit: int
+    calibration: str
+    name: str = ""
+    tip_type: str = "cone"
+    tip_date: str = "April_2024"
+    drop_type: str = "water"
+    accelerometers: list = field(default_factory=lambda: ["2g_accel", "18g_accel", "50g_accel", "250g_accel"])
+    area_types: list = field(default_factory=lambda: ["mantle", "projected"])
+    strain_rate_correction: str = "log"
+    k_factors: list = field(default_factory=lambda: [0.5])
+    ref_velocity: float = 0.02
+    drag_coeff: float = 0.0
+    rho_water: float = 1020.0
+    rho_air: float = 1.293
+    recursive: bool = False
+    calibration_file: str = DEFAULT_CALIBRATION_FILE
+    tip_file: str = DEFAULT_TIP_FILE
+    detection: LegacyDetectionConfig = field(default_factory=LegacyDetectionConfig)
+    drop_type_overrides: list = field(default_factory=list)
+    manual_drops: list = field(default_factory=list)
+
+    def __post_init__(self):
+        if not self.name:
+            self.name = os.path.basename(os.path.normpath(self.data_dir))
+        if self.drop_type not in DROP_TYPES:
+            raise ValueError(f"drop_type must be one of {DROP_TYPES}")
+
+    # ---------- Overrides and manual drops ----------
+
+    def set_drop_type(self, drop_type, files=None, file=None, drop=None):
+        """
+        Set the drop type of the whole survey, of some files, or of one drop.
+
+        cfg.set_drop_type("air")                              # whole survey
+        cfg.set_drop_type("water", files=["bLog04FC"])         # files
+        cfg.set_drop_type("air", file="bLog0595", drop=2)     # one drop
+        """
+        if drop_type not in DROP_TYPES:
+            raise ValueError(f"drop_type must be one of {DROP_TYPES}")
+        if files is None and file is None:
+            self.drop_type = drop_type
+            return
+        targets = [file] if file is not None else list(files)
+        for name in targets:
+            key = file_key(name)
+            # Replace an existing override for the same target
+            self.drop_type_overrides = [o for o in self.drop_type_overrides if (o.file, o.drop) != (key, drop)]
+            self.drop_type_overrides.append(DropTypeOverride(drop_type, key, drop))
+
+    def drop_type_for(self, file, drop):
+        """Drop type and where it came from ("survey", "file override" or "drop override")."""
+        key = file_key(file)
+        for o in self.drop_type_overrides:
+            if o.file == key and o.drop == drop:
+                return o.drop_type, "drop override"
+        for o in self.drop_type_overrides:
+            if o.file == key and o.drop is None:
+                return o.drop_type, "file override"
+        return self.drop_type, "survey"
+
+    def add_manual_drop(self, file, release, impulse_start, impulse_end):
+        """Add a hand picked drop (sample indices from the start of the file)."""
+        if not release < impulse_start < impulse_end:
+            raise ValueError("Indices must satisfy release < impulse_start < impulse_end")
+        self.manual_drops.append(ManualDrop(file_key(file), int(release), int(impulse_start), int(impulse_end)))
+
+    def manual_drops_for(self, file):
+        key = file_key(file)
+        return [m for m in self.manual_drops if m.file == key]
+
+    def clear_manual_drops(self, file):
+        key = file_key(file)
+        self.manual_drops = [m for m in self.manual_drops if m.file != key]
+
+    # ---------- Saving and loading ----------
+
+    def to_dict(self):
+        data = asdict(self)
+        data["config_version"] = CONFIG_VERSION
+        return data
+
+    @classmethod
+    def from_dict(cls, data):
+        data = dict(data)
+        version = data.pop("config_version", CONFIG_VERSION)
+        if version > CONFIG_VERSION:
+            raise ValueError(f"Config version {version} is newer than this library supports ({CONFIG_VERSION})")
+        known = {f.name for f in fields(cls)}
+        unknown = set(data) - known
+        if unknown:
+            raise ValueError(f"Unknown config keys: {sorted(unknown)}")
+        detection = data.pop("detection", {})
+        det_known = {f.name for f in fields(LegacyDetectionConfig)}
+        if set(detection) - det_known:
+            raise ValueError(f"Unknown detection keys: {sorted(set(detection) - det_known)}")
+        for key in ("start_accel_lim_g", "release_bounds_g"):
+            if key in detection:
+                detection[key] = tuple(detection[key])
+        data["detection"] = LegacyDetectionConfig(**detection)
+        data["drop_type_overrides"] = [DropTypeOverride(**o) for o in data.get("drop_type_overrides", [])]
+        data["manual_drops"] = [ManualDrop(**m) for m in data.get("manual_drops", [])]
+        return cls(**data)
+
+    def save(self, path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(self.to_dict(), f, indent=2)
+
+    @classmethod
+    def load(cls, path):
+        with open(path) as f:
+            return cls.from_dict(json.load(f))

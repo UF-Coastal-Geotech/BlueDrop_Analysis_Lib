@@ -5,7 +5,7 @@ description: Working with the BlueDrop Analysis Library (UF Coastal Geotech) and
 
 # BlueDrop Analysis Library
 
-Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `bluedrop/` (import as `bluedrop.data_classes...`;
+Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `bluedrop/` (`from bluedrop.io import ...`;
 it was `lib` before the restructure). Install with `pip install -e .` from the repo root.
 Conda env: `PFFP_Analysis` (`conda env create --file environment_linux.yml`). `conda run` does not pass stdin, so
 write scripts to a file instead of using heredocs with `conda run ... python -`.
@@ -48,7 +48,7 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 ## Calibration
 
 `calibration_factors/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_1`, `_2`, `_3`, `_9`), columns
-`<date>_offset` / `<date>_scale`. Select with `folder.get_sensor_calibration_params("<date>")`.
+`<date>_offset` / `<date>_scale`. Load with `bluedrop.io.load_calibration(unit, "<date>")`.
 
 | Unit | Columns | Source |
 |---|---|---|
@@ -68,20 +68,19 @@ values and pandas then reads NaN. Edit those workbooks in Excel/LibreOffice or b
 ## Library pipeline
 
 ```python
-from bluedrop.io import load_calibration, load_tip
-from bluedrop.pipeline import process_file          # PROCESSED, NO_DROP, NEEDS_REVIEW, UNREADABLE
-from bluedrop.processing.bearing import bearing_table
-
-calibration = load_calibration(3, "Texas_2018")     # unit, calibration date
-tip = load_tip(3, "cone", "April_2024")             # SI units
-result = process_file(path, calibration)            # no side effects, never moves files
-result.status, result.reasons                       # why a file needs review
-drop = result.drops[0]                              # .window (release, impulse_start, impulse_end), .impulse
-bearing = bearing_table(drop.impulse, tip, water_drop=True, area_type="mantle", k_factors=[0.5])
+import bluedrop as bd
+cfg = bd.SurveyConfig(data_dir=folder, unit=3, calibration="Texas_2018", k_factors=[0.5])  # JSON save/load
+cfg.set_drop_type("air", files=["bLog04FC"]); cfg.add_manual_drop("bLog059D", release, start, end)
+result = bd.Survey(cfg).process(files=None, progress=None)
+result.files_table(); result.drops_table(); result.needs_review(); result.save(out_dir)
+drop = result.drop("bLog0595", 1)   # .window, .impulse, .release, .bearing[area], .drop_type
 ```
 
-- Restructure in progress (survey config, Survey/review list, recordings + stitching across files, parallel
-  workers, new detection). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
+Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `bluedrop.pipeline.process_file`,
+`bluedrop.processing` (stitch_accelerometers, integrate_drop, bearing_table), `bluedrop.detection.legacy`.
+
+- Restructure in progress (next: recordings + stitching across files, parallel workers, CLI, plotting, then new
+  detection). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
   still use them until rewritten.
 - File status: `needs_review` whenever a possible drop isn't fully processed (unconfirmed acceleration peaks,
   count mismatches with a >= 2 g peak, missing release/impulse points). Never silently `no_drop` a file with an
