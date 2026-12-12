@@ -20,5 +20,11 @@
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.
 
 ### Fixed
+- Drag force used the base radius as the frontal area instead of the base area, pi * r^2 (#18). Only affects results with a non-zero `drag_coeff`.
+- Quasi-static bearing capacity gave NaN once the velocity reached zero or went negative at the end of the impulse with the `Brilli` and `powerLaw` corrections, and a near-zero value at exactly zero velocity with `log` (#4). No strain rate correction (f_SR = 1) is now applied where velocity <= 0, for every correction type.
+- `calc_qs_bearing_capacity` created but didn't raise the `ValueError` for an unknown correction type.
+- `calc_drop_qs_bearing` used the same column name for every correction type, so e.g. `log` and `invHyperSin` with the same k overwrote each other. Non-`log` corrections are now named `qsbc_<area>_<type>_<k>`; `log` keeps `qsbc_<area>_<k>`.
+- Parabola tips: `radius_coeff` (r^2 = radius_coeff * depth) is a length in cm but wasn't converted to m with the other tip lengths, so parabola radii were ~10x and mantle areas ~100x too large (#17). `calcParabolaSurfaceArea` also raised an error at zero depth; it now returns 0. The surface area formula itself was checked against a numerical integral.
+- `find_qNet_dry_2` and `calc_qNet_dyn_at_vel` now take `rel_density_params` to pass soil unit weight, K0 and the Jamiolkowski coefficients through to `calc_Jamiolkowski_relative_density` (#7). `calc_qNet_dyn_at_vel` with `calc_relative_density=True` now uses the relative density from the solved qNet_dry for the undrained terms instead of the input value. Removed the warning printed on every solver iteration.
 - `pffpFile.stitch_accelerometers()` failed when only one accelerometer was selected (#8).
 - `pffpFile.stitch_accelerometers()` now picks the sensor using the largest reading magnitude, so negative readings beyond a sensor's range (e.g. rebound after impact) no longer use a saturated sensor. When every sensor is saturated the largest range sensor is used instead of the smallest. In the Mouth_1 data this only changes samples in `bLog0D39.bin` outside the drop.

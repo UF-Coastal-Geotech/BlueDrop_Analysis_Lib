@@ -36,6 +36,8 @@ class Dataset:
     water_drop: bool = True
     # Number of drops per file from the field log, only for files where it's known
     expected_drops: dict = field(default_factory=dict)
+    # Only use these files from the folder, all .bin files when empty
+    files: tuple = ()
 
     @property
     def data_dir(self):
@@ -46,7 +48,12 @@ class Dataset:
         return os.path.join(BASELINE_DIR, f"baseline_{self.name}.npz")
 
     def available(self):
-        return os.path.isdir(self.data_dir) and any(f.endswith(".bin") for f in os.listdir(self.data_dir))
+        if not os.path.isdir(self.data_dir):
+            return False
+        present = set(os.listdir(self.data_dir))
+        if self.files:
+            return all(f in present for f in self.files)
+        return any(f.endswith(".bin") for f in present)
 
 
 DATASETS = {
@@ -62,7 +69,12 @@ DATASETS = {
                       # knee deep water with bad drops logged, so their counts aren't reliable ground truth
                       expected_drops={"bLog0594.bin": 1, "bLog0595.bin": 3, "bLog0596.bin": 2, "bLog0597.bin": 2,
                                       "bLog0598.bin": 2, "bLog0599.bin": 2, "bLog059A.bin": 2, "bLog059B.bin": 2,
-                                      "bLog059C.bin": 3, "bLog059D.bin": 1, "bLog059E.bin": 4, "bLog059F.bin": 2}),
+                                      "bLog059C.bin": 3, "bLog059D.bin": 1, "bLog059E.bin": 4, "bLog059F.bin": 2},
+                      # The files listed in the field log, the folder holds the whole survey
+                      files=("bLog04FC.bin", "bLog04FD.bin", "bLog04FE.bin", "bLog04FF.bin", "bLog0500.bin",
+                             "bLog0594.bin", "bLog0595.bin", "bLog0596.bin", "bLog0597.bin", "bLog0598.bin",
+                             "bLog0599.bin", "bLog059A.bin", "bLog059B.bin", "bLog059C.bin", "bLog059D.bin",
+                             "bLog059E.bin", "bLog059F.bin")),
 }
 
 
@@ -81,7 +93,10 @@ def run_folder(dataset, work_dir):
     Copy the data to work_dir (the analysis moves files around) and run drop detection and processing.
     """
     data_copy = os.path.join(work_dir, dataset.name)
-    shutil.copytree(dataset.data_dir, data_copy, ignore=shutil.ignore_patterns("*.md", "*.ini"))
+    os.makedirs(data_copy)
+    names = dataset.files or [f for f in os.listdir(dataset.data_dir) if f.endswith(".bin")]
+    for name in names:
+        shutil.copy2(os.path.join(dataset.data_dir, name), data_copy)
 
     folder = pffpDataFolder(data_copy, pffp_id=dataset.pffp_id, calibration_factor_dir=CALIBRATION_DIR,
                             survey_name=dataset.name)

@@ -11,7 +11,7 @@ from lib.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_rel
 # are incldued in the external function
 def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measured_velocity, coeff_consolidation,
                 V_50, Q, wanted_velocity, probe_diameter, phi_cv, Nkt, 
-                calc_relative_density):
+                calc_relative_density, rel_density_params = None):
     '''def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measured_velocity, coeff_consolidation,
                 V_50 = 1, Q = 10, wanted_velocity = 0.02, probe_diameter = 1, phi_cv = 32, Nkt = 12, 
                 calc_relative_density = False):'''
@@ -63,6 +63,9 @@ def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measu
     calc_relative_density : bool, optional
         If True, the function will calculate the dry net bearing resistance based on the relative density. 
         If False, a dry net bearing resistance is calculated using a guessed value. Default is False.
+    rel_density_params : dict, optional
+        Keyword arguments passed to `calc_Jamiolkowski_relative_density` when `calc_relative_density` is True,
+        e.g. {"soil_unit_wt": 18.5, "k0": 0.45}. Uses that function's defaults when not given.
 
     Returns
     -------
@@ -104,7 +107,11 @@ def calc_qNet_dyn_at_vel(qNet_d_guess,  qNet_dyn, depth, relative_density, measu
     current_V = calc_dimensionless_velocity(measured_velocity, probe_diameter, coeff_consolidation)
 
     if calc_relative_density:
-        qNet_dry = fsolve(find_qNet_dry_2, qNet_d_guess, args = (qNet_dyn, depth, current_V, V_50, Q, phi_cv, Nkt))
+        qNet_dry = fsolve(find_qNet_dry_2, qNet_d_guess, args = (qNet_dyn, depth, current_V, V_50, Q, phi_cv, Nkt,
+                                                                 rel_density_params))
+
+        # Use the relative density that matches the solved qNet_dry for the undrained terms below
+        relative_density = calc_Jamiolkowski_relative_density(qNet_dry, depth, **(rel_density_params or {}))
 
     else:
         # Calc the net dry bearing resistance
@@ -267,7 +274,7 @@ def find_qNet_dry(qNet_d_guess, qNet_dyn, relative_density, V, V_50 = 1, Q = 10,
     
     return qNet_dyn_calc - qNet_dyn
 
-def find_qNet_dry_2(qNet_d_guess, qNet_dyn, depth, V, V_50 = 1, Q = 10, phi_cv = 32, Nkt = 12):
+def find_qNet_dry_2(qNet_d_guess, qNet_dyn, depth, V, V_50 = 1, Q = 10, phi_cv = 32, Nkt = 12, rel_density_params = None):
     """
     Function to serve as the basis for the solver to find the net drained bearing resistance
 
@@ -292,6 +299,9 @@ def find_qNet_dry_2(qNet_d_guess, qNet_dyn, depth, V, V_50 = 1, Q = 10, phi_cv =
         Critical state friction angle of the soil, in degrees. Default is 32°.
     Nkt : float, optional
         Cone factor used to relate the undrained shear strength to the net bearing resistance. Default is 12.
+    rel_density_params : dict, optional
+        Keyword arguments passed to `calc_Jamiolkowski_relative_density` (soil_unit_wt, water_unit_wt, C0, C1,
+        C2, k0). Uses that function's defaults when not given.
 
     Returns
     -------
@@ -307,7 +317,7 @@ def find_qNet_dry_2(qNet_d_guess, qNet_dyn, depth, V, V_50 = 1, Q = 10, phi_cv =
     """
     
     # Calc the relative density
-    relative_density = calc_Jamiolkowski_relative_density(qNet_d_guess, depth)
+    relative_density = calc_Jamiolkowski_relative_density(qNet_d_guess, depth, **(rel_density_params or {}))
 
     # Calc the failure mean eff stress
     p_f = calc_white_failure_mean_eff_stress(relative_density, Q)
@@ -320,8 +330,5 @@ def find_qNet_dry_2(qNet_d_guess, qNet_dyn, depth, V, V_50 = 1, Q = 10, phi_cv =
 
     # Calc the dynamic bearing capacity
     qNet_dyn_calc = calc_white_qNet_dyn(qNet_ud, qNet_d_guess, V, V_50)
-    
-    print("Warning: Function isn't passing the test all the way\n",
-            "Currently the test is commented out in the test_white_bearing_capacity.py file")
     
     return qNet_dyn_calc - qNet_dyn

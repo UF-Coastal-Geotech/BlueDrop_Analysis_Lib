@@ -108,51 +108,44 @@ def calcCircleArea(radius):
     return PI_CONST * radius**2
 
 def calcParabolaSurfaceArea(depth, radius_coeff):
-    """
-    Calculate the surface area of a rotated parabola.
+    r"""
+    Calculate the lateral surface area of a parabolic tip up to a given depth.
 
-    This function computes the surface area of a parabola rotated around its axis 
-    using the surface area formula derived from Pappus's centroid theorem.
+    The tip radius at a distance z from the point is r(z) = sqrt(r_c z). The surface of revolution
+    from z = 0 to z = d is
 
-    The surface area \( A_{mantle} \) is given by:
+        A = \int_0^d 2 \pi r(z) \sqrt{1 + (dr/dz)^2} dz = \int_0^d 2 \pi \sqrt{r_c z + r_c^2/4} dz
+
+    which has the analytic solution
 
         A_{mantle} = \frac{4}{3} \frac{\pi}{r_c} \left[ \left( r_c d + \frac{r_c^2}{4} \right)^{3/2} - \left( \frac{r_c^2}{4} \right)^{3/2} \right]
 
     where:
-        r_c : radius coefficient (constant related to the curvature of the parabola)
-        d   : depth of penetration (height on the parabola)
+        r_c : radius coefficient, r^2 = r_c d (length units, same as depth)
+        d   : depth of penetration measured from the tip
 
     Parameters
     ----------
     
     depth : float
-        The depth of penetration or height on the parabola.
+        The depth of penetration measured from the tip. Must be zero or positive.
     radius_coeff : float
-        The radius coefficient, related to the curvature of the parabola.
+        The radius coefficient in the same length units as depth. Must be positive.
 
     Returns
     -------
 
     float
-        The surface area of the rotated parabola.
-
-    Notes
-    -----
-
-    The integral used in the surface area calculation has an analytic solution. 
-    Ensure that the depth and radius_coeff are positive numbers to avoid mathematical errors.
+        The lateral surface area of the parabolic tip, zero when depth is zero.
 
     Examples
     --------
     >>> calcParabolaSurfaceArea(10, 5)
     334.23874119161055
     """
-      # Ensure the depth and radius_coeff are positive
-    if depth <= 0 or radius_coeff <= 0:
-        raise ValueError("Both depth and radius_coeff must be positive values.")
-    
-    #TODO: Check the work on this equation one more time
-    # Integral has an analytic solution (goes from depth == 0 to depth == current depth)
+    if depth < 0 or radius_coeff <= 0:
+        raise ValueError("depth must be zero or positive and radius_coeff must be positive.")
+
     area = 4/3 * PI_CONST/radius_coeff * ( (radius_coeff * depth + radius_coeff**2/4)**(3/2) - (radius_coeff**2/4)**(3/2) )
 
     return area

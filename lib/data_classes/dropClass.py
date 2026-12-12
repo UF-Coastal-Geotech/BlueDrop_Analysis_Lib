@@ -13,6 +13,7 @@ from lib.general_functions.helper_functions import convert_accel_units, convert_
 from lib.general_functions.global_constants import GRAVITY_CONST, ALLOWED_TIP_TYPES_LIST
 from lib.mechanics_functions.bearing_capacity_funcs import calc_dyn_bearing_capacity, calc_qs_bearing_capacity
 from lib.pffp_functions.cone_area_funcs import calc_pffp_contact_area
+from lib.pffp_functions.basic_geometry_funcs import calcCircleArea
 from lib.general_functions.arrayIO import check_arr_zero_length
 
 # TODO: In the future add a bearing capacity class to store all of the information about a bearing capacity calculation
@@ -801,7 +802,9 @@ class Drop:
         bearing_name : str, optional
             An optional name to use for the bearing. If not provided, a default name is generated.
         use_k_name : bool, optional
-            Whether to append the k-factor to the column name for uniqueness. Default is `True`. If `False`, the column name is set to `other_name`.
+            Whether to append the k-factor to the column name for uniqueness. Default is `True`, which gives
+            `qsbc_<area>_<k>` for the "log" correction and `qsbc_<area>_<correction type>_<k>` for the others.
+            If `False`, the column name is set to `other_name`.
         other_name : str, optional
             An alternative name to use for the column if `use_k_name` is `False`. Default is an empty string.
 
@@ -823,8 +826,12 @@ class Drop:
         
         # Construct the name 
         if use_k_name:
-            # Construct the column name appending the k factor to make it unique 
-            col_name = "qsbc_{}_{}".format(area_type[:4], k_factor)
+            # Construct the column name appending the k factor to make it unique. The correction type is
+            # added for anything other than "log" so different corrections don't overwrite each other
+            if strain_rate_correc_type == "log":
+                col_name = "qsbc_{}_{}".format(area_type[:4], k_factor)
+            else:
+                col_name = "qsbc_{}_{}_{}".format(area_type[:4], strain_rate_correc_type, k_factor)
         else:
             col_name = "qsbc_" + str(other_name)
         
@@ -852,7 +859,7 @@ class Drop:
         rho_air : float, optional
             The density of air in kg/m³. Default is 1.293 kg/m³.
         drag_coeff : float, optional
-            The drag coefficient of the probe. Default is 1.0.
+            The drag coefficient of the probe. Default is 0.0.
 
         Raises
         ------
@@ -877,8 +884,9 @@ class Drop:
         mass = pffp_props.loc[pffp_props["Properties"] == "pffp_mass"][tip_val_col].iloc[0]
         volume = pffp_props.loc[pffp_props["Properties"] == "pffp_volume"][tip_val_col].iloc[0]
         
-        # Using tha base radius as the frontal area for the drag force calc
-        pffp_frontal_area = pffp_props.loc[pffp_props["Properties"] == "base_radius"][tip_val_col].iloc[0]
+        # Frontal area for the drag force calc is the area of the circular base
+        base_radius = pffp_props.loc[pffp_props["Properties"] == "base_radius"][tip_val_col].iloc[0]
+        pffp_frontal_area = calcCircleArea(base_radius)
 
         contact_area_col_name = "{}_{}".format("contact_area", area_type)
         bearing_col_name = self.make_qDyn_name(area_type)
@@ -999,7 +1007,8 @@ class Drop:
         # List of props that may need to have there units converted
         match self.pffp_config["tip_type"]:
             case "parabola":
-                lengths_need_conversion = ["tip_height", "base_radius"]  
+                # radius_coeff has length units since radius^2 = radius_coeff * depth
+                lengths_need_conversion = ["tip_height", "base_radius", "radius_coeff"]
             case "blunt":
                 lengths_need_conversion = ["tip_height", "base_radius"]  
             case "cone":

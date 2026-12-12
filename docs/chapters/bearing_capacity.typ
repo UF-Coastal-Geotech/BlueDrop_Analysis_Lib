@@ -38,6 +38,8 @@ $ q_"Dyn" = F_"Br" / A_c $
   table.hline(),
 )
 
+The frontal area is the area of the circular base, $A_f = pi r_"base"^2$.
+
 Implemented in #fn("calc_air_drop_dyn_bearing") and
 #fn("calc_water_drop_dyn_bearing").
 
@@ -64,6 +66,9 @@ is the impact velocity (taken as the maximum velocity of the drop).
   [`powerLaw`], [$f_"SR" = (v / v_"ref")^beta$], [@jaber2023[Eq. 12]],
   table.hline(),
 )
+
+Where $v <= 0$ (the probe has stopped or is rebounding) no correction is
+applied, $f_"SR" = 1$.
 
 Typical values are $K = 0.1$ to $0.15$ and $beta = 0.035$ to $0.085$
 @jaber2023. For the `Brilli` correction, $K_"mod" = 0.31 v_i$ was calibrated for

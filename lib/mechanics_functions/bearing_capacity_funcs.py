@@ -189,7 +189,7 @@ def calc_dyn_bearing_capacity(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal
     water_drop : bool
         True for water drops, False for air drops.
     drag_coeff : float, optional
-        Drag coefficient of the pffp. Default is 1.0.
+        Drag coefficient of the pffp. Default is 0.0.
     gravity : float, optional
         Gravity constant. Default is GRAVITY_CONST.
     rho_water : float, optional
@@ -241,7 +241,7 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     velocity : array-like
         Array of FFP velocity values [m/s].
     strainrateCorrectionType : str
-        Type of strain rate correction to use. Must be one of "log", "Brilli", or "invHyperSin".
+        Type of strain rate correction to use. Must be one of "log", "Brilli", "invHyperSin" or "powerLaw".
     qDyn : float
         Dynamic bearing capacity value.
     k_factor : float, optional
@@ -259,7 +259,7 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     ------
 
     ValueError
-        If `strainrateCorrectionType` is not one of the following: "log", "Brilli", "invHyperSin".
+        If `strainrateCorrectionType` is not one of the following: "log", "Brilli", "invHyperSin", "powerLaw".
 
     Notes
     -----
@@ -271,9 +271,13 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
 
     - "log": Logarithmic strain rate correction.
 
-    - "Brilli": Strain rate correction following Brilli et al. (20??). Commonly used for air drops.
+    - "Brilli": Strain rate correction following Brilli (2023). Commonly used for air drops.
 
-    - "invHyperSin": Inverse hyperbolic sine correction factor following Stephan (2015) and Randolph (2004).
+    - "invHyperSin": Inverse hyperbolic sine correction factor following Albatal et al. (2020).
+    - "powerLaw": Power law correction factor following Jaber and Stark (2023).
+
+    Where the velocity is zero or negative (the probe has stopped or is rebounding) no strain rate
+    correction is applied (f_SR = 1).
 
     Warnings
     --------
@@ -285,37 +289,38 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     maxVelocity = np.max(velocity)
     
     # make sure that velocity isn't a series
-    velocity = np.array(velocity)
+    velocity = np.array(velocity, dtype = float)
+
+    # The correction is undefined once the probe stops or rebounds (velocity <= 0). Use the reference
+    # velocity there for the calculation and set f_SR = 1 (no strain rate correction) afterwards
+    moving = velocity > 0
+    velocity_ratio = np.where(moving, velocity, ref_velocity) / ref_velocity
 
     # Selct with strain rate factor should be used
     match strainrateCorrectionType:
         case "log":
-
-            # Force the log val to not become undefined
-            log_val = np.log10(velocity / ref_velocity)
-            log_val = np.nan_to_num(log_val, nan=0.0)
-            
-            f_SR = 1 + k_factor * log_val
+            f_SR = 1 + k_factor * np.log10(velocity_ratio)
 
         case "Brilli":
-            # Strain rate correction factor following Brilli et al. (20??) Commonly used for air drops
+            # Strain rate correction factor following Brilli (2023) Eq. 3.9. Commonly used for air drops
             
             # The value used by Brilli was 0.31
             if k_factor != 0.31:
                 # Print a warning if a non-standard value is used for the brilli type calculation
                 print("Warning: Value used for Brilli type strain rate correction is not 0.31")
             
-            log_val = np.log10(velocity/ref_velocity)
-            f_SR = 1 + k_factor * maxVelocity * log_val
+            f_SR = 1 + k_factor * maxVelocity * np.log10(velocity_ratio)
 
         case "invHyperSin":
-            # Inv hyperbolic sin correction factor following Stephan (2015) and Randolph (2004)
-            f_SR = 1 + k_factor/np.log(10) * np.arcsinh(velocity / ref_velocity)
+            # Inv hyperbolic sin correction factor following Albatal et al. (2020) Eq. 5
+            f_SR = 1 + k_factor/np.log(10) * np.arcsinh(velocity_ratio)
         case "powerLaw":
             # Power law for the strain rate factor. Reference in Jaber (10.1061/JGGEFK.GTENG-11013) equation (12)
-            f_SR = (velocity/ref_velocity)**k_factor
+            f_SR = velocity_ratio**k_factor
         case _:
-            ValueError("strainrateCorrectionType must be one of the folliwng: log, Brilli, invHyperSin.")
+            raise ValueError("strainrateCorrectionType must be one of the following: log, Brilli, invHyperSin, powerLaw.")
+
+    f_SR = np.where(moving, f_SR, 1.0)
 
     # calc Quasi Static Bearing capacity value
     qsbc = qDyn / f_SR
