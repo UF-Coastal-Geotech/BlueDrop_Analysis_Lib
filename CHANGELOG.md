@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- New processing API, step 1 of the restructure:
+  - `bluedrop.io`: `read_raw` (raw counts, keeps the sample counter, ignores an incomplete last row, raises `UnreadableFileError` for empty files), `load_calibration` / `calibrate`, `load_tip` (tip properties in SI units).
+  - `bluedrop.processing`: `stitch_accelerometers`, `integrate_drop`, `bearing_table` (contact area, qDyn, qsbc).
+  - `bluedrop.detection`: `DropWindow` and the original detection algorithm in `detection.legacy`, unchanged apart from the review rules below.
+  - `bluedrop.pipeline.process_file`: one file from raw counts to drop profiles. Nothing is moved on disk or printed; each file gets a status (`processed`, `no_drop`, `needs_review`, `unreadable`) and its reasons.
 - Typst user and theory manual in `docs/` with references verified against the source papers. Build with `make pdf`.
 - End-to-end regression test on the Mouth_1 data (`tests/regression/`). The `.bin` files aren't tracked; the test is skipped when they're missing. Set `BLUEDROP_TEST_DATA` to point at another copy of the data.
 - Second regression dataset: raw Brazos River data from DesignSafe PRJ-2661 (BlueDrop 3, July 2018), also checked against the drop counts in the field log. See `test_data/PRJ-2661/SOURCE.md` for where to get it.
@@ -12,12 +17,18 @@
 - `BinaryFile.read_binary_integers()`: reads a binary file straight into a numpy integer array.
 
 ### Changed
+- File classification (replaces the funky folder). A file needs review when detection is unsure instead of being treated as having no drop. In the PRJ-2661 survey this means no file with a logged drop is classified `no_drop` any more (the old code missed 3), at the cost of 110 files to review instead of 43:
+  - acceleration peaks without a matching pressure drop are flagged instead of dropped silently (e.g. the second logged drop in Brazos bLog04FE);
+  - a pressure/acceleration drop count mismatch only means review when the acceleration reaches the minimum peak height (2 g); otherwise the file is `no_drop` with the pressure reason recorded (462 PRJ-2661 files where the probe was lowered or raised but never decelerated);
+  - drops with a complete window are processed even when their file needs review.
+- Regression baselines use the new pipeline: processed drops are unchanged; the status lists and the extra drops processed in review files are new.
 - The package is renamed from `lib` to `bluedrop` (`from bluedrop.data_classes...`). `setup.py` is replaced by `pyproject.toml`; install with `pip install -e .`. scikit-learn and joblib for the random forest model are an optional extra (`pip install -e .[ml]`).
 - `BinaryFile.binary_file_2_df()` decodes all values at once with numpy instead of one 3-byte chunk at a time.
 - `pffpFile.stitch_accelerometers()` selects the sensor for every row at once instead of with a row-wise `DataFrame.apply`.
 - Together these make `pffpDataFolder.analyze_all_files()` about 70x faster on the Mouth_1 data (30 s to 0.4 s). Output is unchanged.
 
 ### Removed
+- `bluedrop.data_classes` (`pffpDataFolder`, `pffpFile`, `Drop`, `BinaryFile`, `File`, `Folder`, `TypeMixin`, `exceptions`), `bluedrop.signal_processing` and `general_functions.arrayIO`, replaced by the modules above. Notebooks in `Examples/` still use the old classes and will be rewritten for the new API.
 - `BinaryFile.read_binary()`: replaced by `read_binary_integers()`.
 - `TypeMixin.binary_arr_2_integer_arr()`: replaced by `BinaryFile.read_binary_integers()`.
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.

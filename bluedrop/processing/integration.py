@@ -1,0 +1,53 @@
+"""Integrating deceleration to velocity and penetration depth."""
+import numpy as np
+import pandas as pd
+from scipy.integrate import cumulative_trapezoid
+
+from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
+
+
+def sample_times(num_samples):
+    """Time of each sample in s."""
+    return np.arange(num_samples) / (SAMPLE_RATE_HZ * 60) * 60.0
+
+
+def integrate_drop(accel_g, window, time_s=None):
+    """
+    Integrate a drop from its release to the end of the impulse.
+
+    The sensor reads 1 g at rest, so the probe acceleration is (reading - 1 g). Velocity and displacement are
+    integrated from rest at the release.
+
+    Parameters
+    ----------
+    accel_g : numpy.ndarray
+        Stitched acceleration of the whole recording in g.
+    window : DropWindow
+        A complete window.
+    time_s : numpy.ndarray, optional
+        Sample times in s, defaults to 2 kHz from 0.
+
+    Returns
+    -------
+    release : pandas.DataFrame
+        From release to impulse end: Time (s), accel (m/s^2, gravity removed), velocity (m/s, downward negative),
+        displacement (m, downward negative). Indexed by sample.
+    impulse : pandas.DataFrame
+        From impulse start to end: Time (s), accel (m/s^2), velocity (m/s, positive downward), displacement (m,
+        penetration depth from the impulse start). Indexed by sample.
+    """
+    if time_s is None:
+        time_s = sample_times(len(accel_g))
+    rel = slice(window.release, window.impulse_end)
+    index = np.arange(window.release, window.impulse_end)
+
+    accel = accel_g[rel] * GRAVITY_CONST - GRAVITY_CONST
+    velocity = cumulative_trapezoid(accel, time_s[rel], initial=0.0)
+    displacement = cumulative_trapezoid(velocity, time_s[rel], initial=0.0)
+    release = pd.DataFrame({"Time": time_s[rel], "accel": accel, "velocity": velocity,
+                            "displacement": displacement}, index=index)
+
+    imp = release.loc[window.impulse_start:window.impulse_end - 1].copy()
+    imp["velocity"] = -1 * imp["velocity"]
+    imp["displacement"] = -1 * (imp["displacement"] - imp["displacement"].iloc[0])
+    return release, imp

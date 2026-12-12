@@ -16,16 +16,8 @@ release = '0.0'
 import os
 import sys
 
-# Function to add all subdirectories to sys.path
-def add_subdirectories_to_path(directory):
-    for root, dirs, files in os.walk(directory):
-        sys.path.insert(0, root)
-
-# Add the 'lib' directory and all its subdirectories to the Python path
-add_subdirectories_to_path(os.path.abspath('..'))
-# sys.path.insert(0, os.path.abspath('../lib'))
-print("Current working dir:", os.getcwd())
-print("system path: \n", sys.path)
+# Make the bluedrop package importable from the repository root
+sys.path.insert(0, os.path.abspath('..'))
 
 extensions = [
     'sphinx.ext.autodoc',

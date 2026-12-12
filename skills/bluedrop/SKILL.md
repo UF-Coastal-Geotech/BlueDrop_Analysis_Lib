@@ -68,25 +68,24 @@ values and pandas then reads NaN. Edit those workbooks in Excel/LibreOffice or b
 ## Library pipeline
 
 ```python
-from bluedrop.data_classes.pffpFolder import pffpDataFolder
-folder = pffpDataFolder(data_dir, pffp_id=3, calibration_factor_dir=calib_xlsx, survey_name="name")
-folder.read_calibration_excel_sheet()
-folder.get_sensor_calibration_params("Sequim_2021")
-folder.store_pffp_files(recursive=False)
-folder.analyze_all_files(store_df=True, use_pore_pressure=True,
-                         select_accel=["2g_accel", "18g_accel", "50g_accel", "250g_accel"])  # MOVES files
-folder.process_drop_files()
-drop = folder.pffp_drop_files[0].drops[0]
-drop.get_pffp_tip_values(pffp_id=3, tip_type="cone", date_string="April_2024", file_dir=tip_xlsx)
-drop.water_drop = True          # must be a bool
-drop.convert_tip_vals()
-drop.calc_drop_contact_area(area_type="mantle")      # or "projected"
-drop.calc_drop_dynamic_bearing(area_type="mantle", drag_coeff=0.0)
-drop.calc_drop_qs_bearing(area_type="mantle", strain_rate_correc_type="log", k_factor=0.5)
+from bluedrop.io import load_calibration, load_tip
+from bluedrop.pipeline import process_file          # PROCESSED, NO_DROP, NEEDS_REVIEW, UNREADABLE
+from bluedrop.processing.bearing import bearing_table
+
+calibration = load_calibration(3, "Texas_2018")     # unit, calibration date
+tip = load_tip(3, "cone", "April_2024")             # SI units
+result = process_file(path, calibration)            # no side effects, never moves files
+result.status, result.reasons                       # why a file needs review
+drop = result.drops[0]                              # .window (release, impulse_start, impulse_end), .impulse
+bearing = bearing_table(drop.impulse, tip, water_drop=True, area_type="mantle", k_factors=[0.5])
 ```
 
-- `analyze_all_files` moves no-drop files into `no_drop_folder/` and suspect files into `funky/` inside the data
-  folder. Run on a copy of the data.
+- Restructure in progress (survey config, Survey/review list, recordings + stitching across files, parallel
+  workers, new detection). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
+  still use them until rewritten.
+- File status: `needs_review` whenever a possible drop isn't fully processed (unconfirmed acceleration peaks,
+  count mismatches with a >= 2 g peak, missing release/impulse points). Never silently `no_drop` a file with an
+  impact-sized peak. Complete drops are processed even in review files.
 - Accelerometers are stitched per sample: smallest-range sensor that contains the largest reading magnitude, the
   largest-range sensor when all are saturated.
 - Detection: peaks in the stitched acceleration, cross-checked against pore pressure derivative peaks; a count
@@ -102,8 +101,8 @@ drop.calc_drop_qs_bearing(area_type="mantle", strain_rate_correc_type="log", k_f
 
 - `tests/regression/`: end-to-end baselines per dataset (`mouth_1`, `brazos`), plus drop counts vs the field log.
   Datasets are defined in `tests/regression/pipeline.py`; missing data skips the test.
-- `python -m tools.detection_survey --out survey.csv`: runs detection on every PRJ-2661 file, one row per file
-  (outcome: drop / no_drop / funky_detect / funky_process / crash_*, reasons, expected drops from field logs).
+- `python -m tools.detection_survey --out survey.csv`: runs `process_file` on every PRJ-2661 file, one row per
+  file (status, reasons, detected/processed drops, expected drops from the field logs).
   Use it to measure any detection change.
 
 ## Data

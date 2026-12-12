@@ -5,8 +5,6 @@ Regenerate the regression baselines. Only run this when a change to the results 
     python -m tests.regression.make_baseline brazos     # one dataset
 """
 import sys
-import tempfile
-
 import numpy as np
 
 from tests.regression.pipeline import DATASETS, run_pipeline
@@ -18,7 +16,6 @@ if __name__ == "__main__":
         if not dataset.available():
             print(f"Skipping {name}, data not found at {dataset.data_dir}")
             continue
-        with tempfile.TemporaryDirectory() as tmp:
-            _, results = run_pipeline(dataset, tmp)
-        np.savez_compressed(dataset.baseline_path, **results)
-        print(f"Saved {len(results)} arrays to {dataset.baseline_path}")
+        _, arrays = run_pipeline(dataset)
+        np.savez_compressed(dataset.baseline_path, **arrays)
+        print(f"Saved {len(arrays)} arrays to {dataset.baseline_path}")

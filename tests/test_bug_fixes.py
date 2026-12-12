@@ -6,7 +6,8 @@ import pandas as pd
 import pytest
 from scipy.integrate import quad
 
-from bluedrop.data_classes.dropClass import Drop
+from bluedrop.io.tips import Tip, load_tip
+from bluedrop.processing.bearing import bearing_table, dynamic_bearing
 from bluedrop.mechanics_functions.bearing_capacity_funcs import calc_qs_bearing_capacity
 from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
 from bluedrop.mechanics_functions.white_bearing_capacity import find_qNet_dry_2, calc_white_qNet_dyn, calc_qNet_undrained
@@ -16,40 +17,27 @@ from bluedrop.pffp_functions.basic_geometry_funcs import calcParabolaSurfaceArea
 CORRECTIONS = [("log", 0.5), ("Brilli", 0.31), ("invHyperSin", 0.5), ("powerLaw", 0.05)]
 
 
-def make_drop(water_drop=True, base_radius=0.04375, tip_type="cone"):
-    """
-    Minimal Drop with tip properties already in SI units.
-    """
-    drop = Drop.__new__(Drop)
-    drop.impulse_df = pd.DataFrame({"accel": [5.0, 20.0, 10.0, 0.0], "velocity": [3.0, 2.0, 1.0, -0.05],
-                                    "displacement": [0.0, 0.01, 0.02, 0.025]})
-    props = pd.DataFrame({"Properties": ["pffp_mass", "tip_height", "base_radius", "tip_radius", "radius_coeff",
-                                         "pffp_volume"],
-                          "units": ["kg", "m", "m", "m", "m", "m^3"],
-                          "vals": [7.71, 0.0755, base_radius, 0.0022, 0.024184, 0.002473]})
-    drop.pffp_config = {"tip_props": props, "tip_col_name": "vals", "tip_type": tip_type}
-    drop.bearing_dfs = {"mantle": pd.DataFrame({"contact_area_mantle": [1e-3, 2e-3, 3e-3, 3e-3]}), "projected": None}
-    drop.water_drop = water_drop
-    drop.ref_velocities = {}
-    return drop
+CONE = Tip("cone", "test", {"pffp_mass": 7.71, "tip_height": 0.0755, "base_radius": 0.04375, "tip_radius": 0.0022,
+                            "radius_coeff": 0.0, "pffp_volume": 0.002473})
+IMPULSE = pd.DataFrame({"accel": [5.0, 20.0, 10.0, 0.0], "velocity": [3.0, 2.0, 1.0, -0.05],
+                        "displacement": [0.0, 0.01, 0.02, 0.025]})
+AREA = np.array([1e-3, 2e-3, 3e-3, 3e-3])
 
 
 # ---------- #18: drag uses the frontal area, not the base radius ----------
 
 @pytest.mark.parametrize("water_drop", [True, False])
 def test_drag_uses_frontal_area(water_drop):
-    drop = make_drop(water_drop)
     cd, g = 0.8, 9.81
-    drop.calc_drop_dynamic_bearing("mantle", gravity=g, drag_coeff=cd)
-    qdyn = drop.bearing_dfs["mantle"]["qDyn_mantle"].to_numpy()
+    qdyn = np.asarray(dynamic_bearing(IMPULSE, AREA, CONE, water_drop, drag_coeff=cd, gravity=g))
 
     m, V, r = 7.71, 0.002473, 0.04375
-    a, v = drop.impulse_df["accel"].to_numpy(), drop.impulse_df["velocity"].to_numpy()
+    a, v = IMPULSE["accel"].to_numpy(), IMPULSE["velocity"].to_numpy()
     rho = 1020 if water_drop else 1.293
     force = m * a + m * g - 0.5 * rho * v**2 * cd * np.pi * r**2
     if water_drop:
         force -= rho * g * V
-    np.testing.assert_allclose(qdyn, force / drop.bearing_dfs["mantle"]["contact_area_mantle"].to_numpy())
+    np.testing.assert_allclose(qdyn, force / AREA)
 
 
 # ---------- #4: no NaN/inf when the velocity reaches zero or rebounds ----------
@@ -81,14 +69,10 @@ def test_qs_bearing_invalid_correction_raises():
 
 
 def test_qs_bearing_columns_dont_overwrite():
-    drop = make_drop()
-    drop.calc_drop_dynamic_bearing("mantle")
-    drop.calc_drop_qs_bearing("mantle", strain_rate_correc_type="log", k_factor=0.5)
-    drop.calc_drop_qs_bearing("mantle", strain_rate_correc_type="invHyperSin", k_factor=0.5)
-    cols = drop.bearing_dfs["mantle"].columns
-    assert "qsbc_mant_0.5" in cols and "qsbc_mant_invHyperSin_0.5" in cols
-    assert not np.allclose(drop.bearing_dfs["mantle"]["qsbc_mant_0.5"],
-                           drop.bearing_dfs["mantle"]["qsbc_mant_invHyperSin_0.5"])
+    log = bearing_table(IMPULSE, CONE, True, "mantle", k_factors=[0.5], correction="log")
+    ihs = bearing_table(IMPULSE, CONE, True, "mantle", k_factors=[0.5], correction="invHyperSin")
+    assert "qsbc_mant_0.5" in log.columns and "qsbc_mant_invHyperSin_0.5" in ihs.columns
+    assert not np.allclose(log["qsbc_mant_0.5"], ihs["qsbc_mant_invHyperSin_0.5"])
 
 
 # ---------- #17: parabola surface area ----------
@@ -103,20 +87,6 @@ def test_parabola_area_matches_numerical_integral(depth, coeff):
 
 def test_parabola_area_zero_depth():
     assert calcParabolaSurfaceArea(0.0, 0.024184) == 0.0
-
-
-def test_parabola_radius_coeff_converted_with_lengths():
-    drop = make_drop(tip_type="parabola")
-    props = drop.pffp_config["tip_props"]
-    # Values as they come from the tip spreadsheet, in cm
-    props["units"] = ["kg", "cm", "cm", "cm", "cm", "m^3"]
-    props["vals"] = [9.15, 7.915, 4.375, 0.0, 2.4184, 0.002473]
-    drop.units = {"mass": "kg", "displacement": "m"}
-    drop.convert_tip_vals()
-    get = lambda name: props.loc[props["Properties"] == name, "vals"].iloc[0]
-    # At the tip height the parabola radius sqrt(c * h) should equal the base radius
-    np.testing.assert_allclose(np.sqrt(get("radius_coeff") * get("tip_height")), get("base_radius"), rtol=1e-3)
-    np.testing.assert_allclose(get("base_radius"), 0.04375)
 
 
 # ---------- #7: relative density parameters are passed through ----------
@@ -134,8 +104,7 @@ def test_find_qNet_dry_2_uses_rel_density_params():
 
 
 def test_parabola_tip_from_tip_sheet():
-    # radius_coeff is a length (r^2 = radius_coeff * depth) stored in cm in the tip sheet
-    from bluedrop.io.tips import load_tip
+    # radius_coeff is a length (r^2 = radius_coeff * depth) stored in cm in the tip sheet, converted to m
     tip = load_tip(3, "parabola", "April_2024")
     np.testing.assert_allclose(np.sqrt(tip["radius_coeff"] * tip["tip_height"]), tip["base_radius"], rtol=1e-3)
     assert tip["base_radius"] == pytest.approx(0.04375)

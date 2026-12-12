@@ -6,12 +6,13 @@ The raw .bin files aren't tracked by git. Each dataset's folder can be overridde
 variable (see DATASETS), otherwise the default location inside the repo is used.
 """
 import os
-import shutil
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from bluedrop.data_classes.pffpFolder import pffpDataFolder
+from bluedrop.io import load_calibration, load_tip
+from bluedrop.pipeline import process_file, PROCESSED, NO_DROP, NEEDS_REVIEW
+from bluedrop.processing.bearing import bearing_table
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -88,65 +89,43 @@ def summarize(prefix, arr, out):
                                        np.nanmax(arr), np.nanargmax(arr), np.isnan(arr).sum()])
 
 
-def run_folder(dataset, work_dir):
+def run_pipeline(dataset):
     """
-    Copy the data to work_dir (the analysis moves files around) and run drop detection and processing.
+    Process every file of the dataset and return (file results, dict of arrays keyed by "<file>/<quantity>").
+    Only drops that were processed are included, also from files that need review.
     """
-    data_copy = os.path.join(work_dir, dataset.name)
-    os.makedirs(data_copy)
-    names = dataset.files or [f for f in os.listdir(dataset.data_dir) if f.endswith(".bin")]
-    for name in names:
-        shutil.copy2(os.path.join(dataset.data_dir, name), data_copy)
 
-    folder = pffpDataFolder(data_copy, pffp_id=dataset.pffp_id, calibration_factor_dir=CALIBRATION_DIR,
-                            survey_name=dataset.name)
-    folder.read_calibration_excel_sheet()
-    folder.get_sensor_calibration_params(dataset.calibration_date)
-    folder.store_pffp_files(recursive=False)
-    folder.analyze_all_files(store_df=True, use_pore_pressure=True, select_accel=SELECT_ACCEL, debug=False)
-    folder.process_drop_files()
-    return folder
-
-
-def run_pipeline(dataset, work_dir):
-    """
-    Run the full pipeline and return (folder, dict of arrays keyed by "<file>/<quantity>").
-    """
-    folder = run_folder(dataset, work_dir)
+    calibration = load_calibration(dataset.pffp_id, dataset.calibration_date, CALIBRATION_DIR)
+    tip = load_tip(dataset.pffp_id, "cone", dataset.tip_date, TIP_DIR)
+    names = dataset.files or sorted(f for f in os.listdir(dataset.data_dir) if f.endswith(".bin"))
+    results = [process_file(os.path.join(dataset.data_dir, n), calibration, SELECT_ACCEL) for n in names]
 
     out = {}
-    for kind in ["drop", "no_drop", "funky"]:
-        files = getattr(folder, f"pffp_{kind}_files")
-        out[f"{kind}_files"] = np.array(sorted(f.file_name for f in files), dtype=str)
+    for kind, status in [("processed", PROCESSED), ("no_drop", NO_DROP), ("needs_review", NEEDS_REVIEW)]:
+        out[f"{kind}_files"] = np.array(sorted(r.file for r in results if r.status == status), dtype=str)
 
-    for file in sorted(folder.pffp_drop_files, key=lambda f: f.file_name):
-        name = file.file_name
-        for col in file.df.columns:
-            summarize(f"{name}/df/{col}", file.df[col], out)
-        summarize(f"{name}/concat_accel", file.concat_accel, out)
-        out[f"{name}/num_drops"] = np.array(len(file.drops))
+    for r in sorted(results, key=lambda r: r.file):
+        if not any(d.processed for d in r.drops):
+            continue
+        name = r.file
+        for col in r.sensors.columns:
+            summarize(f"{name}/sensors/{col}", r.sensors[col], out)
+        summarize(f"{name}/accel", r.accel, out)
+        out[f"{name}/num_drops"] = np.array(len(r.drops))
 
-        for drop in file.drops:
-            key = f"{name}/drop{drop.file_drop_index}"
-            out[f"{key}/peak_index"] = np.array(drop.peak_index)
-            out[f"{key}/drop_indices"] = np.array([np.nan if v is None else v
-                                                   for _, v in sorted(drop.drop_indices.items())], dtype=float)
-            for col in drop.impulse_df.columns:
-                out[f"{key}/impulse/{col}"] = drop.impulse_df[col].to_numpy(dtype=float)
-            for col in drop.release_df.columns:
-                summarize(f"{key}/release/{col}", drop.release_df[col], out)
-
-            drop.get_pffp_tip_values(pffp_id=dataset.pffp_id, tip_type="cone", date_string=dataset.tip_date,
-                                     file_dir=TIP_DIR)
-            drop.water_drop = dataset.water_drop
-            drop.convert_tip_vals()
+        for drop in r.drops:
+            if not drop.processed:
+                continue
+            key = f"{name}/drop{drop.index}"
+            w = drop.window
+            out[f"{key}/peak_index"] = np.array(w.peak)
+            out[f"{key}/window"] = np.array([w.release, w.impulse_start, w.impulse_end], dtype=float)
+            for col in drop.impulse.columns:
+                out[f"{key}/impulse/{col}"] = drop.impulse[col].to_numpy(dtype=float)
+            for col in drop.release.columns:
+                summarize(f"{key}/release/{col}", drop.release[col], out)
             for area_type in ["mantle", "projected"]:
-                drop.calc_drop_contact_area(area_type=area_type)
-                drop.calc_drop_dynamic_bearing(area_type=area_type, drag_coeff=0.0)
-                for k in K_FACTORS:
-                    drop.calc_drop_qs_bearing(k_factor=k, area_type=area_type)
-                df = drop.bearing_dfs[area_type]
-                for col in df.columns:
-                    out[f"{key}/bearing/{area_type}/{col}"] = df[col].to_numpy(dtype=float)
-
-    return folder, out
+                table = bearing_table(drop.impulse, tip, dataset.water_drop, area_type, K_FACTORS)
+                for col in table.columns:
+                    out[f"{key}/bearing/{area_type}/{col}"] = table[col].to_numpy(dtype=float)
+    return results, out

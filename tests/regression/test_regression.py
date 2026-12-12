@@ -9,14 +9,14 @@ from tests.regression.pipeline import DATASETS, run_pipeline
 
 
 @pytest.fixture(scope="module", params=list(DATASETS))
-def dataset_results(request, tmp_path_factory):
+def dataset_results(request):
     dataset = DATASETS[request.param]
     if not dataset.available():
         pytest.skip(f"{dataset.name} data not available at {dataset.data_dir}")
-    folder, results = run_pipeline(dataset, str(tmp_path_factory.mktemp(dataset.name)))
+    files, arrays = run_pipeline(dataset)
     with np.load(dataset.baseline_path) as data:
         baseline = {k: data[k] for k in data.files}
-    return dataset, folder, results, baseline
+    return dataset, files, arrays, baseline
 
 
 def test_same_keys(dataset_results):
@@ -43,14 +43,13 @@ def test_values_match(dataset_results):
 
 def test_drop_counts_match_field_log(dataset_results):
     """
-    Reports every file where the detected drop count differs from the field log. Files sent to the
-    funky folder count as 0 detected drops since they need manual processing.
+    Reports every file where the number of processed drops differs from the field log.
     """
-    dataset, folder, _, _ = dataset_results
+    dataset, files, _, _ = dataset_results
     if not dataset.expected_drops:
         pytest.skip("No field log counts for this dataset")
 
-    detected = {f.file_name: len(f.drops) for f in folder.pffp_drop_files}
+    detected = {f.file: sum(d.processed for d in f.drops) for f in files}
     wrong = {name: (detected.get(name, 0), expected) for name, expected in dataset.expected_drops.items()
              if detected.get(name, 0) != expected}
 

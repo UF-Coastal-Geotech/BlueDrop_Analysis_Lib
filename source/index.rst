@@ -13,11 +13,10 @@ Contents:
    :caption: Contents:
    
    intro
+   doc_pipeline
    doc_mechanics_functions
-   doc_data_classes
    doc_machine_learning
    doc_general_functions
-   doc_signal_processing
    
 Indices and tables
 ==================
