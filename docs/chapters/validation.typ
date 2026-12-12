@@ -13,6 +13,10 @@
   [Mouth_1 (VIMS), 8 files], [BD3 Sequim_2021], [Water drops, about 11 m of water; tracked in the repository],
   [DesignSafe PRJ-2661, Texas rivers 2018 (Jaber, Stark), 1,628 files],
     [BD2 and BD3 Texas_2018], [Brazos, Colorado and Guadalupe rivers; BD3 field logs give the drops per file],
+  [VT 22329502 (Brilli et al.), DUNEX Duck NC 2019 and 2021, 425 files],
+    [BD1 Duck_2019, BD1/BD2 Duck_2021, BD3 Sequim_2021], [Beach drops; 2021 folders labelled by unit, field log],
+  [Zenodo 22920058 (Stark, Hsu, Hubler), Duck NC 2023, 7 files], [BD2 March_2023 (identified)], [Beach drops with hand picked impact windows],
+  [VT 14099525 (Mumtaz, Stark), 279 files], [BD3 Texas_2018; early BD2 (Herschel)], [Clay Bank, Herschel Island, Yakutat, Yorktown],
   [VT data repository 14101769 (Albatal), FRF Duck NC 2015--2016, 288 files],
     [BD2 Texas_2018 (identified)], [Workbooks give water depth (0.06--14 m), impact velocity and deceleration per drop],
   table.hline(),
@@ -50,6 +54,20 @@ processed drops with the BlueDrop 3 field logs:
   [Survey time], [77 s], [54 s with 8 workers],
   table.hline(),
 )
+
+== Hand picked drop windows
+
+The Duck NC beach drops of Zenodo 22920058 (March 2023, BlueDrop 2) come with the
+sample ranges picked when they were processed. On the 7 drops whose files are in
+the dataset (`tests/test_detection_truth.py`):
+
+- the impact start of both detectors is within 0--2 samples (1 ms) of the hand
+  pick (mean 1.3 samples for the legacy detector, 1.0 for the phase model);
+- the impact end ("back below 1.05 g") is 1--15 samples before the hand picked
+  end;
+- the peak deceleration matches the published values (e.g. 15.5 and 15 g, 66.8
+  and 66 g), which confirms the BlueDrop 2 March_2023 calibration;
+- the phase model classifies all of them as air drops.
 
 == Checks of the data
 
