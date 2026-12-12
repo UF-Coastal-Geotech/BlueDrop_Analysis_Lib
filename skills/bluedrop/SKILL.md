@@ -1,0 +1,117 @@
+---
+name: bluedrop
+description: Working with the BlueDrop Analysis Library (UF Coastal Geotech) and BlueDrop portable free fall penetrometer (PFFP) data. Use when processing BlueDrop .bin files, choosing calibration factors, running or changing drop detection, bearing capacity or soil property calculations, running the regression tests or detection survey, finding BlueDrop data on DesignSafe, or editing the Typst manual.
+---
+
+# BlueDrop Analysis Library
+
+Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `lib/` (import as `lib.data_classes...`).
+Conda env: `PFFP_Analysis` (`conda env create --file environment_linux.yml`). `conda run` does not pass stdin, so
+write scripts to a file instead of using heredocs with `conda run ... python -`.
+
+## Working rules
+
+- Never commit to `master`; work on a branch.
+- Document every change in `CHANGELOG.md` (Unreleased: Added / Changed / Removed / Fixed) and, for theory or
+  behavior changes, in the Typst manual (`docs/`, build with `make pdf`). Remove replaced functions instead of
+  keeping old versions, and note the removal in the changelog.
+- Run `python -m pytest -q tests` before committing. Regression baselines must not change unless the change is
+  intended; regenerate with `python -m tests.regression.make_baseline [dataset]` and say why in the commit.
+- Downloaded data: raw files and metadata only (field logs, readmes, `.ini`, processing scripts). No processed
+  results (processed Excel sheets, figures). Data lives in `test_data/` (git-ignored) with a `SOURCE.md` per
+  dataset recording provenance and calibration.
+- Don't touch GitHub issues/PRs (comment, close) without asking.
+
+## The instrument
+
+- BlueDrop by BlueCDesigns, 63.1 cm long, 8.75 cm diameter, ~7.7 kg with the 60 deg cone tip.
+- Samples continuously at **2 kHz**. Each `.bin` file is 120,000 rows = 60 s, 3.6 MB.
+- Five vertical accelerometers (2g, 18g, 50g, 200g, 250g; the 2g saturates at ~2.0 g), a dual axis 55g tilt
+  accelerometer (x, y) and a pore pressure transducer behind the tip (u2, up to ~2 MPa).
+- Deployed in free fall from a boat on a rope, or by hand on beaches ("air drops").
+
+## Raw file format
+
+- 10 columns of 3-byte **big-endian signed** integers per row:
+  `[Count, Unknown, 2g, 18g, 50g, pore_pressure, 200g, 55g_x_tilt, 55g_y_tilt, 250g]`.
+- `Count` is a sample counter, +1 per row, continuous across consecutive files (a missing file shows as a gap of
+  exactly 120,000). It's 24-bit signed and wraps at 2^24, so compare `(b - a) % 2**24`. A continuous counter does
+  **not** prove there's no time gap while the file is written; check with a drop that spans two files.
+- `Unknown` is constant `-4194304` (`0xC00000`).
+- Conversion: `value = (raw + offset) / scale`; accelerometers in g, pressure in psi (library converts to kPa
+  with 6.89476). MATLAB scripts use `(raw - c)/scale`, so `offset = -c`.
+- File names `bLogXXXX.bin`, XXXX is a hex file number that increments per minute of recording.
+
+## Calibration
+
+`calibration_factors/BlueDrop_Calibration_Factors.xlsx`, one sheet per unit (`bluedrop_1`, `_2`, `_3`, `_9`), columns
+`<date>_offset` / `<date>_scale`. Select with `folder.get_sensor_calibration_params("<date>")`.
+
+| Unit | Columns | Source |
+|---|---|---|
+| 1 | March_2023 | |
+| 2 | March_2023, Texas_2018 | Texas_2018 from DesignSafe PRJ-2661 MATLAB script |
+| 3 | Sequim_2021, Texas_2018 | Texas_2018 from PRJ-2661 MATLAB script |
+| 9 | October_2023 | |
+
+Calibrations carry over between years. To identify the unit/calibration for unknown data, score each calibration:
+the vertical accelerometers must agree inside their ranges and the magnitude of (axial, x, y) at rest must be 1 g.
+This picks the right calibration on every dataset where it's known. The 200g sensor is often unreliable.
+Tip properties: `calibration_factors/BluedDrop_Cone_Values.xlsx` (cone / parabola / blunt, `April_2024`). The
+parabola `radius_coeff` is a length in cm (r^2 = radius_coeff * depth).
+
+## Library pipeline
+
+```python
+from lib.data_classes.pffpFolder import pffpDataFolder
+folder = pffpDataFolder(data_dir, pffp_id=3, calibration_factor_dir=calib_xlsx, survey_name="name")
+folder.read_calibration_excel_sheet()
+folder.get_sensor_calibration_params("Sequim_2021")
+folder.store_pffp_files(recursive=False)
+folder.analyze_all_files(store_df=True, use_pore_pressure=True,
+                         select_accel=["2g_accel", "18g_accel", "50g_accel", "250g_accel"])  # MOVES files
+folder.process_drop_files()
+drop = folder.pffp_drop_files[0].drops[0]
+drop.get_pffp_tip_values(pffp_id=3, tip_type="cone", date_string="April_2024", file_dir=tip_xlsx)
+drop.water_drop = True          # must be a bool
+drop.convert_tip_vals()
+drop.calc_drop_contact_area(area_type="mantle")      # or "projected"
+drop.calc_drop_dynamic_bearing(area_type="mantle", drag_coeff=0.0)
+drop.calc_drop_qs_bearing(area_type="mantle", strain_rate_correc_type="log", k_factor=0.5)
+```
+
+- `analyze_all_files` moves no-drop files into `no_drop_folder/` and suspect files into `funky/` inside the data
+  folder. Run on a copy of the data.
+- Accelerometers are stitched per sample: smallest-range sensor that contains the largest reading magnitude, the
+  largest-range sensor when all are saturated.
+- Detection: peaks in the stitched acceleration, cross-checked against pore pressure derivative peaks; a count
+  mismatch marks the file funky. Release = first ~1 g point before the peak; impulse start/end by gradient
+  tolerances. Tolerances are hardcoded and unit dependent (issues #6, #14); release can land in a pre-impact peak
+  (#9).
+- q_sbc columns: `qsbc_<area[:4]>_<k>` for `log`, `qsbc_<area[:4]>_<type>_<k>` for `Brilli`, `invHyperSin`,
+  `powerLaw`. No strain rate correction (f_SR = 1) where velocity <= 0.
+- Theory, equations and verified references (Albatal 2020, Jaber & Stark 2023, Brilli 2023, Jamiolkowski 2003,
+  White 2018) are in the Typst manual, `docs/chapters/`.
+
+## Tests and tools
+
+- `tests/regression/`: end-to-end baselines per dataset (`mouth_1`, `brazos`), plus drop counts vs the field log.
+  Datasets are defined in `tests/regression/pipeline.py`; missing data skips the test.
+- `python -m tools.detection_survey --out survey.csv`: runs detection on every PRJ-2661 file, one row per file
+  (outcome: drop / no_drop / funky_detect / funky_process / crash_*, reasons, expected drops from field logs).
+  Use it to measure any detection change.
+
+## Data
+
+| Dataset | Location | Unit / calibration | Ground truth |
+|---|---|---|---|
+| Mouth_1 (VIMS) | `Mouth_1/` (8 files) | BD3 Sequim_2021, cone April_2024, water | 1 drop per file |
+| DesignSafe PRJ-2661, Texas rivers 2018 (Jaber, Stark) | `test_data/PRJ-2661/` (1,628 files) | BD2 and BD3, Texas_2018, water, rope | BD3 field logs give drops per file; BD2 logs only file ranges |
+| VT figshare 14101769 (Albatal) | `test_data/VT-14101769/` | BD2 Texas_2018 fits; Alaska 200g/250g don't | none kept (user: ignore Alaska) |
+
+DesignSafe public API (no login):
+- list: `https://www.designsafe-ci.org/api/datafiles/tapis/public/listing/designsafe.storage.published/<path>/?limit=500`
+- download: `.../tapis/public/preview/designsafe.storage.published/<path>/` returns `href`, a one-time Tapis postit
+  link. For Office files `href` is an officeapps viewer URL; use its `src` query parameter.
+- search: `https://www.designsafe-ci.org/api/publications/v2/?q=<term>`. Large projects (e.g. PRJ-5667) time out
+  on a full recursive listing.

@@ -7,6 +7,8 @@
 - End-to-end regression test on the Mouth_1 data (`tests/regression/`). The `.bin` files aren't tracked; the test is skipped when they're missing. Set `BLUEDROP_TEST_DATA` to point at another copy of the data.
 - Second regression dataset: raw Brazos River data from DesignSafe PRJ-2661 (BlueDrop 3, July 2018), also checked against the drop counts in the field log. See `test_data/PRJ-2661/SOURCE.md` for where to get it.
 - `Texas_2018` calibration factors for BlueDrop 2 and 3 in `BlueDrop_Calibration_Factors.xlsx`, from the PRJ-2661 MATLAB scripts.
+- `tools/detection_survey.py`: runs drop detection on every file of the PRJ-2661 surveys and writes one row per file (outcome, reasons, crashes, expected drops from the field logs), to measure detection changes.
+- `skills/bluedrop/`: Claude Code skill describing the instrument, data formats, calibrations, library workflow and data sources.
 - `BinaryFile.read_binary_integers()`: reads a binary file straight into a numpy integer array.
 
 ### Changed
