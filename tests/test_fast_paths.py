@@ -68,3 +68,18 @@ def test_stitch_accelerometers():
 def test_stitch_single_accelerometer():
     df = pd.DataFrame({"2g_accel": [0.5, 1.0, 3.0]})
     np.testing.assert_array_equal(stitch_accelerometers(df, ["2g_accel"]), [0.5, 1.0, 3.0])
+
+
+def test_shift_samples():
+    from bluedrop.io.calibration import shift_samples
+    v = np.array([1.0, 2.0, 3.0, 4.0])
+    np.testing.assert_array_equal(shift_samples(v, 1), [2.0, 3.0, 4.0, 4.0])
+    np.testing.assert_array_equal(shift_samples(v, -2), [1.0, 1.0, 1.0, 2.0])
+    np.testing.assert_array_equal(shift_samples(v, 0), v)
+
+
+def test_calibration_sample_shifts_loaded():
+    from bluedrop.io import load_calibration
+    cal = load_calibration(3, "Texas_2018")
+    assert cal.shifts == {"50g_accel": 1, "250g_accel": 1}
+    assert load_calibration(9, "October_2023").shifts == {}

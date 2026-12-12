@@ -22,6 +22,19 @@ tightest range that still contains the largest reading magnitude, so negative
 readings are handled too. If no sensor range contains it, every sensor is
 saturated and the sensor with the largest range is used.
 
+== Time alignment of the accelerometers
+
+The 50g and 250g channels record events one sample (0.5 ms) after the 2g and 18g
+channels. During an impact the deceleration rises by 1--2 g per sample, so
+without a correction the stitched record steps back by half a millisecond where
+it switches from the 18g to the 50g sensor (a 0.5--1 g step). The calibration
+sheet stores a whole sample shift per sensor (`<date>_sample_shift`, +1 for the
+50g and 250g sensors where it was measured) and the shifted channels are moved
+one sample earlier when the data is calibrated. After the shift the overlapping
+sensors agree to about 0.1 g. The shift is measured from impacts with
+`tools/estimate_sensor_shifts.py`; it was the same for BlueDrop 2 and 3 in 2018
+and 2021 but hasn't been measured for the other calibrations.
+
 == Recordings and drops across files
 
 Each file holds 60 s of data. The first column of every row is a sample counter

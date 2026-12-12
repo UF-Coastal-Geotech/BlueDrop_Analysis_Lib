@@ -60,6 +60,9 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 Calibrations carry over between years. To identify the unit/calibration for unknown data, score each calibration:
 the vertical accelerometers must agree inside their ranges and the magnitude of (axial, x, y) at rest must be 1 g.
 This picks the right calibration on every dataset where it's known. The 200g sensor is often unreliable.
+`<date>_sample_shift` columns: the 50g and 250g channels lag the 2g/18g by one sample (issue #8), shift +1 where
+measured (BD3 Texas_2018/Sequim_2021, BD2 Texas_2018), 0 = not measured; estimate with
+`python -m tools.estimate_sensor_shifts --data-dir D --unit U --calibration C`.
 Tip properties: `calibration_factors/BluedDrop_Cone_Values.xlsx` (cone / parabola / blunt, `April_2024`). The
 parabola `radius_coeff` is a length in cm (r^2 = radius_coeff * depth).
 The tip sheet has formula cells (cone `tip_height` = `=8.48-0.93`): saving it with openpyxl drops the cached

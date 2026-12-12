@@ -15,15 +15,6 @@ samples. The spike is in $q_"Dyn"$ as well as $q_"sbc"$, so it comes from the
 force balance rather than the strain rate correction. Including the drag force,
 from a drag coefficient derived from the free fall, should remove most of it.
 
-== Step in the stitched acceleration at sensor changes
-
-Where the stitched record switches between accelerometers (e.g. from the 18g to
-the 50g sensor at about 18 g) the two sensors can disagree by 0.5--1 g. This
-shows as a step in the deceleration and a kink in the bearing profiles (Brazos
-bLog0597 drop 1 at about 2.5 cm, bLog059E drop 3 at about 3.3 cm). Possible
-fixes: an offset correction between sensors from their overlapping range, or
-blending across the switch.
-
 == Sensitivity to the impact start
 
 All bearing summary values change by 8--30 % when the detected impact start
