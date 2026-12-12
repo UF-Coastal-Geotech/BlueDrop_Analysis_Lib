@@ -7,6 +7,27 @@ Library to process, format, and analyze BlueDrop accelerometer data. The package
 [![Documentation Status](https://readthedocs.org/projects/bluedrop-analysis-lib/badge/?version=latest)](https://bluedrop-analysis-lib.readthedocs.io/en/latest/?badge=latest)
 [![Python application (Conda)](https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib/actions/workflows/test-conda.yml/badge.svg)](https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib/actions/workflows/test-conda.yml)
 
+# Quick start
+
+```python
+import bluedrop as bd
+
+cfg = bd.SurveyConfig(data_dir="path/to/bin/files", unit=3, calibration="Texas_2018", k_factors=[0.5, 1.0])
+result = bd.Survey(cfg).process(workers=4)
+result.files_table()     # status of every file: processed, no_drop, needs_review, unreadable
+result.drops_table()     # one row per drop: impact velocity, penetration depth, bearing capacity
+result.save("outputs/my_survey")
+```
+
+or from the command line:
+
+```
+bluedrop process --data-dir path/to/bin/files --unit 3 --calibration Texas_2018 --out outputs/my_survey --workers 4
+bluedrop review outputs/my_survey
+```
+
+See `Examples/walkthrough.ipynb` for the whole workflow and `docs/main.pdf` (build with `make pdf`) for the theory.
+
 # Instructions to set up BlueDrop Analysis on your computer
 
 ### Purpose

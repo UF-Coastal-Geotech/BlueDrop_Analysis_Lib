@@ -31,3 +31,6 @@ foo3
 
 # Packaging
 *.egg-info/
+
+# Results written by the examples and the command line
+outputs/

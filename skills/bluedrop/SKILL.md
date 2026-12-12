@@ -79,11 +79,16 @@ drop = result.drop("bLog0595", 1)   # .window, .impulse, .release, .bearing[area
 Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `bluedrop.pipeline.process_file`,
 `bluedrop.processing` (stitch_accelerometers, integrate_drop, bearing_table), `bluedrop.detection.legacy`.
 
-- Restructure in progress (next: CLI, plotting, walkthrough notebook; then drag fit and new detection).
+- Rewrite complete (steps 1-4). Next: drag coefficient fit from the free fall, sensor switch offsets, then the new
+  detection (phase model + feature classifier, legacy detector kept as the baseline in the survey).
+- Plots: `bluedrop.plotting.plot_file(survey.load_signals(f), result.file(f).drops, interactive=False)`,
+  `plot_drop(drop)`, `plot_bearing(drop, area)`; figures returned, never shown.
+- CLI: `bluedrop process --data-dir D --unit 3 --calibration X --out O --workers 8` (or `--config`),
+  `bluedrop review O`, `bluedrop calibrations 3`. Walkthrough: `Examples/walkthrough.ipynb`.
 - Files written back to back form recordings (`bluedrop.io.find_recordings`, counter continuity). Each file is
   processed with its neighbours as context, so drops crossing file boundaries are handled (`spans_files` in the
   drops table). No time gap between files was found (Brazos bLog059C -> 059D). The old `data_classes` (pffpFolder/pffpFile/Drop) are removed; `Examples/` notebooks
-  still use them until rewritten.
+  still use them (marked legacy in `Examples/README.md`).
 - File status: `needs_review` whenever a possible drop isn't fully processed (unconfirmed acceleration peaks,
   count mismatches with a >= 2 g peak, missing release/impulse points). Never silently `no_drop` a file with an
   impact-sized peak. Complete drops are processed even in review files.

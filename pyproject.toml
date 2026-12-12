@@ -24,6 +24,9 @@ ml = ["joblib", "scikit-learn"]
 test = ["pytest"]
 docs = ["sphinx"]
 
+[project.scripts]
+bluedrop = "bluedrop.cli:main"
+
 [project.urls]
 Repository = "https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib"
 

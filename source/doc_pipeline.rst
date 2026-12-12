@@ -5,6 +5,38 @@ Processing pipeline
 
 Reading, calibrating, detecting and integrating drops. See ``bluedrop.pipeline.process_file`` for the whole chain.
 
+Survey settings
+---------------
+
+.. automodule:: bluedrop.config
+   :members:
+   :show-inheritance:
+
+Processing a survey
+-------------------
+
+.. automodule:: bluedrop.survey
+   :members:
+   :show-inheritance:
+
+Plotting
+--------
+
+.. automodule:: bluedrop.plotting
+   :members:
+
+Command line
+------------
+
+.. automodule:: bluedrop.cli
+   :members:
+
+Recordings
+----------
+
+.. automodule:: bluedrop.io.recording
+   :members:
+
 Processing a file
 -----------------
 

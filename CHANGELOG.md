@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Finishing the restructure (step 4):
+  - `bluedrop.plotting`: `plot_file` (accelerometers, pore pressure and tilt with drop windows marked; `interactive=True` gives a plotly figure where hovering shows sample indices for hand picking), `plot_drop` (release to end and impact profiles), `plot_bearing` (q_dyn / q_sbc against depth). Figures are returned, never shown.
+  - `bluedrop` command line: `bluedrop process` (from options or a saved config.json, `--workers`), `bluedrop review` (files that need review and why), `bluedrop calibrations <unit>`.
+  - `Examples/walkthrough.ipynb`: the whole workflow with the new API on the Mouth_1 data. `Examples/README.md` marks the older notebooks as written for the removed classes.
 - Recordings and parallel processing, step 3 of the restructure:
   - `bluedrop.io.find_recordings` groups files written back to back (sample counter continuous across the files). Each file is processed with its neighbours in the recording as context, so a drop's release can be in the previous file and its impulse end in the next one; drops are still found in the file that holds their peak, so nothing is counted twice. The drops table flags these drops (`spans_files`).
   - A drop crossing a file boundary (Brazos bLog059C -> bLog059D) shows a continuous impact pulse across the boundary, consistent with no time lost between files (at most 1-2 samples). Files of a recording are treated as continuous.
