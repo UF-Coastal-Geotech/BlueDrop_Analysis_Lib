@@ -48,6 +48,7 @@
 - Together these make `pffpDataFolder.analyze_all_files()` about 70x faster on the Mouth_1 data (30 s to 0.4 s). Output is unchanged.
 
 ### Removed
+- The example notebooks written for the 0.1 classes, the `Artic_Data/` folder and the `TODO/` lists (open items moved to `ROADMAP.md`).
 - Dead code left over from the old classes: `general_functions.helper_functions` `create_folder_if_not_exists`, `apply_mask_to_list`, `progress_bar`, `convert_time_units`, `convert_accel_units`; `global_constants.test_func` and `DEBUG` (it was `True`, so `calc_qNet_dyn_at_vel` printed debug output on every call); empty or broken `if __name__ == "__main__"` blocks in the mechanics, geometry and helper modules; the empty `Mouth_1.zip`; `setup_instructions.md` (an older copy of the README setup steps).
 - `bluedrop.data_classes` (`pffpDataFolder`, `pffpFile`, `Drop`, `BinaryFile`, `File`, `Folder`, `TypeMixin`, `exceptions`), `bluedrop.signal_processing` and `general_functions.arrayIO`, replaced by the modules above. Notebooks in `Examples/` still use the old classes and will be rewritten for the new API.
 - `BinaryFile.read_binary()`: replaced by `read_binary_integers()`.
