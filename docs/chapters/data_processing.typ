@@ -1,0 +1,28 @@
+#import "../template.typ": *
+
+= Data Processing Workflow
+
+== Reading binary files
+
+BlueDrop binary files store each sensor sample as a 3-byte, big-endian, signed
+integer. #fn("BinaryFile.binary_file_2_df") reads the file and reshapes the
+values into one column per sensor.
+
+== Calibration
+
+// TODO: describe calibration factor spreadsheet and unit conversion.
+
+== Stitching accelerometers
+
+Each BlueDrop carries several accelerometers with different ranges
+(2 g, 18 g, 50 g, 200 g, 250 g). #fn("pffpFile.stitch_accelerometers") builds a
+single acceleration record by selecting, at every sample, the sensor with the
+tightest range that still contains the measured value.
+
+== Drop detection
+
+// TODO: describe find_drops, tolerances, release point and impact detection.
+
+== Integration to velocity and depth
+
+// TODO: describe integration of deceleration to velocity and penetration depth.
