@@ -5,6 +5,7 @@ Command line interface.
     bluedrop process --config outputs/brazos/config.json --out outputs/brazos_v2
     bluedrop review outputs/brazos                     # files that need review and why
     bluedrop calibrations 3                            # calibrations available for a unit
+    bluedrop identify-calibration DIR [DIR ...]        # which unit and calibration fit data without one
 """
 import argparse
 import os
@@ -59,6 +60,17 @@ def cmd_calibrations(args):
     print("\n".join(c[: -len("_offset")] for c in sheet.columns if c.endswith("_offset")))
 
 
+def cmd_identify(args):
+    from bluedrop.io import identify_calibration
+    with pd.option_context("display.width", 200, "display.precision", 3):
+        for folder in args.folders:
+            print(f"== {folder}")
+            try:
+                print(identify_calibration(folder).head(args.top).to_string())
+            except ValueError as err:
+                print(err)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="bluedrop", description="BlueDrop PFFP data processing")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -86,6 +98,11 @@ def main(argv=None):
     p.add_argument("unit", type=int)
     p.add_argument("--file", help="Calibration spreadsheet, defaults to the one in the repository")
     p.set_defaults(func=cmd_calibrations)
+
+    p = sub.add_parser("identify-calibration", help="Find the unit and calibration that fit raw files")
+    p.add_argument("folders", nargs="+")
+    p.add_argument("--top", type=int, default=3)
+    p.set_defaults(func=cmd_identify)
 
     args = parser.parse_args(argv)
     args.func(args)

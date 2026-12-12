@@ -31,6 +31,12 @@ Command line
 .. automodule:: bluedrop.cli
    :members:
 
+Identifying a calibration
+-------------------------
+
+.. automodule:: bluedrop.io.identify
+   :members:
+
 Recordings
 ----------
 

@@ -67,7 +67,8 @@ $("raw" - c) \/ "scale"$, so $"offset" = -c$.
 )
 
 Calibrations carry over between years. For data without a known calibration,
-each available calibration can be scored with two checks that don't depend on
+each available calibration can be scored with two checks (`bluedrop identify-calibration FOLDER`,
+`bluedrop.io.identify_calibration`) that don't depend on
 the orientation of the probe: inside their ranges the five vertical
 accelerometers must agree, and at rest the magnitude of the axial and the two
 tilt readings must be 1 g. On the three datasets where the calibration is known

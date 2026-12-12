@@ -43,3 +43,12 @@ def test_cli_process_and_review(tmp_path, capsys):
     assert (tmp_path / "again" / "drops.csv").read_text() == (out / "drops.csv").read_text()
     main(["review", str(out)])
     assert "need review" in capsys.readouterr().out
+
+
+def test_identify_calibration(capsys):
+    from bluedrop.io import identify_calibration
+    table = identify_calibration(MOUTH.data_dir)
+    assert table.index[0] == "BD3 Sequim_2021"
+    assert table["badness"].iloc[0] < 1 < table["badness"].iloc[1]
+    main(["identify-calibration", MOUTH.data_dir, "--top", "1"])
+    assert "BD3 Sequim_2021" in capsys.readouterr().out
