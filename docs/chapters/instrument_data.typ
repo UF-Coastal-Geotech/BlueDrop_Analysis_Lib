@@ -59,8 +59,8 @@ $("raw" - c) \/ "scale"$, so $"offset" = -c$.
   table.hline(),
   [*Unit*], [*Calibrations*], [*Source*],
   table.hline(stroke: 0.5pt),
-  [1], [March_2023], [],
-  [2], [March_2023, Texas_2018], [Texas_2018 from the PRJ-2661 MATLAB script],
+  [1], [March_2023, Duck_2019, Duck_2021], [Duck from the DUNEX MATLAB scripts (Brilli et al.)],
+  [2], [March_2023, Texas_2018, Duck_2021], [Texas_2018 from the PRJ-2661 MATLAB script, Duck_2021 from DUNEX],
   [3], [Sequim_2021, Texas_2018], [Texas_2018 from the PRJ-2661 MATLAB script],
   [9], [October_2023], [],
   table.hline(),
@@ -74,7 +74,8 @@ accelerometers must agree, and at rest the magnitude of the axial and the two
 tilt readings must be 1 g. On the three datasets where the calibration is known
 the check ranks it first by a wide margin (badness 0.3--0.6 against 4.7 or more
 for the next best). On the Virginia Tech FRF data (2015--2016) it identified
-BlueDrop 2 with the Texas_2018 calibration.
+BlueDrop 2 with the Texas_2018 calibration. On the DUNEX 2021 data, whose folders
+are labelled by unit, it picks the labelled unit for every folder.
 
 The pore pressure reads about 6--12 kPa in air and the offset drifts during a
 survey (see Known Issues).

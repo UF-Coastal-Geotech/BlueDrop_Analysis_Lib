@@ -73,8 +73,11 @@ sheet stores a whole sample shift per sensor (`<date>_sample_shift`, +1 for the
 50g and 250g sensors where it was measured) and the shifted channels are moved
 one sample earlier when the data is calibrated. After the shift the overlapping
 sensors agree to about 0.1 g. The shift is measured from impacts with
-`tools/estimate_sensor_shifts.py`; it was the same for BlueDrop 2 and 3 in 2018
-and 2021 but hasn't been measured for the other calibrations.
+`tools/estimate_sensor_shifts.py`. It's the same in every unit and year measured:
+BlueDrop 1 (2019, 2021), 2 (2018, 2021, 2023) and 3 (2017, 2018, 2021). Brilli's
+DUNEX scripts correct it for BlueDrop 3 by delaying the 2g, 18g and 200g
+channels. It hasn't been measured for BlueDrop 1 March_2023 and BlueDrop 9
+October_2023 (left at 0).
 
 == Recordings and drops across files
 
