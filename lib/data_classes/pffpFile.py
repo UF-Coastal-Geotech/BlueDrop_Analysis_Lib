@@ -9,7 +9,7 @@ from lib.data_classes.exceptions import zeroLenError
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import matplotlib.pyplot as plt
-from operator import itemgetter
+import pandas as pd
 import time
 
 class pffpFile(BinaryFile):
@@ -686,11 +686,20 @@ class pffpFile(BinaryFile):
         """        
         res_dict = {"2g_accel":1.7, "18g_accel": 18, "50g_accel":50, "200g_accel":200, "250g_accel":250}
         
-        resolutions = itemgetter(*accel_labels)(res_dict)
-        df = accel_df[accel_labels]
+        resolutions = np.array([res_dict[label] for label in accel_labels])
+        values = accel_df[accel_labels].to_numpy(dtype = float)
 
-        # NOTE: Assumes that the accel labels and the max sensor values are in the same order
-        series = df.apply(self.get_tightest_sensor, axis = 1, args = (resolutions,accel_labels,))
+        # Vectorized version of get_tightest_sensor applied to every row:
+        # use the sensor with the smallest range that still contains the row max. If no sensor
+        # contains the row max, fall back to the smallest range sensor (same as get_tightest_sensor)
+        with np.errstate(invalid = "ignore"):
+            row_max = np.fmax.reduce(values, axis = 1)
+            valid = resolutions[np.newaxis, :] >= row_max[:, np.newaxis]
+
+        valid_res = np.where(valid, resolutions[np.newaxis, :], np.inf)
+        col_index = np.where(valid.any(axis = 1), np.argmin(valid_res, axis = 1), np.argmin(resolutions))
+
+        series = pd.Series(values[np.arange(len(values)), col_index], index = accel_df.index)
         self.concat_accel = series
         self.stored_concat_accel = True
     

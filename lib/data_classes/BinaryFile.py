@@ -78,6 +78,53 @@ class BinaryFile(File, TypeMixin):
 
         return binary_arr
 
+    def read_binary_integers(self, size_byte = 3, byte_order = "big", signed = True):
+        """
+        Reads a binary file of fixed size integers directly into a numpy array.
+
+        Parameters
+        ----------
+
+        size_byte : int, optional
+            Number of bytes in each integer. Defaults to 3, which is typical for PFFP binary files.
+        byte_order : str, optional
+            Byte order of each integer ('big' or 'little'). Defaults to 'big'.
+        signed : bool, optional
+            Whether the integers are two's complement signed. Defaults to True.
+
+        Returns
+        -------
+
+        numpy.ndarray
+            int64 array of the integers in the file.
+
+        Notes
+        -----
+
+        Gives the same result as read_binary followed by binary_arr_2_integer_arr, but decodes all
+        the values at once instead of one chunk at a time. Trailing bytes that don't make up a
+        full integer are ignored.
+        """
+        raw = np.fromfile(self.file_dir, dtype = np.uint8)
+        num_values = raw.size // size_byte
+        chunks = raw[:num_values * size_byte].reshape(num_values, size_byte).astype(np.int64)
+
+        if byte_order == "little":
+            chunks = chunks[:, ::-1]
+        elif byte_order != "big":
+            raise ValueError("byte_order must be 'big' or 'little'")
+
+        # Combine the bytes, most significant first
+        shifts = 8 * np.arange(size_byte - 1, -1, -1, dtype = np.int64)
+        values = (chunks << shifts).sum(axis = 1)
+
+        if signed:
+            # Two's complement: values with the top bit set are negative
+            sign_bit = np.int64(1) << (8 * size_byte - 1)
+            values = np.where(values >= sign_bit, values - 2 * sign_bit, values)
+
+        return values
+
     def binary_file_2_df(self, column_names, num_columns, num_rows = -1, size_byte = 3, byte_order = "big", signed = True):
         """
         Reads a binary file, converts it to integers, and stores the data in a Pandas DataFrame.
@@ -113,11 +160,8 @@ class BinaryFile(File, TypeMixin):
         The byte order indicates the order in which the bytes are stored in memory. For PFFP binary files, the typical order is 'big'.
         """
 
-        # Read the binary file
-        binary_arr = self.read_binary(size_byte)
-        
-        # Convert the binary to an integer arr
-        integer_arr = BinaryFile.binary_arr_2_integer_arr(binary_arr, byte_order, signed)
+        # Read the binary file as an integer arr
+        integer_arr = self.read_binary_integers(size_byte, byte_order, signed)
 
         # Reformat the arr
         integer_matrix = BinaryFile.arr_2_matrix(integer_arr, num_rows, num_columns)
