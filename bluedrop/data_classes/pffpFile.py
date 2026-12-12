@@ -5,6 +5,7 @@ from bluedrop.signal_processing.signal_function import find_drops, moving_averag
 from bluedrop.data_classes.dropClass import Drop # Class that is used to represent drops
 from bluedrop.general_functions.helper_functions import convert_accel_units, convert_time_units, convert_length_units
 from bluedrop.data_classes.exceptions import zeroLenError
+from bluedrop.general_functions.global_constants import SAMPLE_RATE_HZ
 
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -190,8 +191,8 @@ class pffpFile(BinaryFile):
         # Get the number of entries in a column
         num_entries = len(df.iloc[:, 0])
         
-        # Get the time steps and convert the time to minutes
-        time = np.linspace(0, 1, num_entries)
+        # Time of each sample in minutes, samples are SAMPLE_RATE_HZ apart
+        time = np.arange(num_entries) / (SAMPLE_RATE_HZ * 60)
         
         # Store the time in minutes in the df
         df.insert(0, "Time", time)

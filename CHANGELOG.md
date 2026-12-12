@@ -23,6 +23,7 @@
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.
 
 ### Fixed
+- Sample times were `linspace(0, 1, N)` minutes, which spaces 120,000 samples 60/119,999 s apart instead of 1/2000 s (0.0008% too long). Times are now `i / 2000` s (`SAMPLE_RATE_HZ`). Velocities and depths change by ~1e-5. The impulse start moves by one sample on about half the regression drops because detection thresholds are compared against time derivatives; impact velocity changes by < 0.1% and depth by < 5% on those drops, but max qDyn can change a lot (see the note on max qDyn in the manual).
 - Drag force used the base radius as the frontal area instead of the base area, pi * r^2 (#18). Only affects results with a non-zero `drag_coeff`.
 - Quasi-static bearing capacity gave NaN once the velocity reached zero or went negative at the end of the impulse with the `Brilli` and `powerLaw` corrections, and a near-zero value at exactly zero velocity with `log` (#4). No strain rate correction (f_SR = 1) is now applied where velocity <= 0, for every correction type.
 - `calc_qs_bearing_capacity` created but didn't raise the `ValueError` for an unknown correction type.
