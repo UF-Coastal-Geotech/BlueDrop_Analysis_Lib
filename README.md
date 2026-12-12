@@ -51,7 +51,7 @@ git clone https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib.git
 
 2) Use VS Code to open the newly cloned ```BlueDrop_Analysis_Lib``` folder
 
-3) Using the side menu view the ```Examples``` folder and open the ```Example_PFFP_walkthrough.ipynb``` file. This is a jupyter notebook and walks through some of the common steps and functions that are used to process PFFP data files.
+3) Using the side menu view the ```Examples``` folder and open the ```walkthrough.ipynb``` file. This is a jupyter notebook that walks through processing a survey of PFFP data files.
 
 4) On ```Windows``` open the ```Anaconda Prompt``` or on ```Linux``` open a terminal of your choice that has conda added to it.
 
@@ -73,8 +73,13 @@ The purpose of the next couple of steps are to use ```conda``` and the ```enviro
 
 Installing the packages may take a few minutes.
 
-7)  Activate the ```PFFP_Analysis``` ```conda``` environment. 
-    * The easiest way to do this in VS Code is to try running a cell in ```Example_PFFP_walkthrough.ipynb```. VS Code should ask you which kernel you want to use. Choose ```Python Environments``` > ```PFFP_Analysis```
+7)  Activate the environment and install the ```bluedrop``` package from the ```BlueDrop_Analysis_Lib``` folder:
+    ```
+    conda activate PFFP_Analysis
+    pip install -e .
+    ```
 
-8)  Once the Python Kernel is selected and the cells in ```Example_PFFP_walkthrough.ipynb``` are running you are good to go.
+8)  Select the kernel in VS Code: try running a cell in ```walkthrough.ipynb```. VS Code should ask you which kernel you want to use. Choose ```Python Environments``` > ```PFFP_Analysis```
+
+9)  Once the cells in ```walkthrough.ipynb``` are running you are good to go.
 
