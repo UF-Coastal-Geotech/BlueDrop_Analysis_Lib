@@ -5,6 +5,8 @@
 ### Added
 - Typst user and theory manual in `docs/` with references verified against the source papers. Build with `make pdf`.
 - End-to-end regression test on the Mouth_1 data (`tests/regression/`). The `.bin` files aren't tracked; the test is skipped when they're missing. Set `BLUEDROP_TEST_DATA` to point at another copy of the data.
+- Second regression dataset: raw Brazos River data from DesignSafe PRJ-2661 (BlueDrop 3, July 2018), also checked against the drop counts in the field log. See `test_data/PRJ-2661/SOURCE.md` for where to get it.
+- `Texas_2018` calibration factors for BlueDrop 2 and 3 in `BlueDrop_Calibration_Factors.xlsx`, from the PRJ-2661 MATLAB scripts.
 - `BinaryFile.read_binary_integers()`: reads a binary file straight into a numpy integer array.
 
 ### Changed
