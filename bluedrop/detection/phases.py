@@ -8,10 +8,10 @@ they don't move with small changes of the time base, and the release has to come
 
     window, info = find_window(accel, peak, origin=0)
 
-Experimental, not used by the pipeline yet. On the PRJ-2661 and Mouth_1 drops the impact start is stable and within
-a few samples of the legacy detector. The release and the impact end aren't reliable yet: velocity integrated from
-the release drifts on long falls (it doesn't return to zero after the impact), some releases are gradual and some
-drops have no free fall at all (the probe is already at terminal velocity on the rope).
+Experimental, not used by the pipeline yet. Compared with the legacy detector by `tools/compare_detectors.py`:
+similar coverage, impact end within 2 samples, impact start within a few samples and stable. The release differs
+from the legacy release for gradual let-gos, and drops without a free fall (probe already at terminal velocity on
+the rope) have no release.
 """
 from dataclasses import dataclass, field
 
@@ -41,8 +41,9 @@ class PhaseDetectionConfig:
     free_fall_below_g: float = 0.6
     # Longest fall looked for (s)
     max_fall_s: float = 60.0
-    # Longest impact (s) after the peak before giving up on the end
+    # Longest impact (s) after the peak before giving up on the end, and the reading below which it has ended
     max_impact_s: float = 1.0
+    end_below_g: float = 1.05
     # Free fall in air reads about 0 g, in water at least the buoyancy fraction (~0.33 g)
     air_below_g: float = 0.15
     water_entry_above_g: float = 0.25
@@ -129,26 +130,29 @@ def find_release(accel, impact_start, config):
             run_start -= 1
         if (last - run_start) + w < min_len:
             continue
-        # Release: last held sample before the reading leaves the held band towards the dip
-        end = last + w
-        leave = np.where((seg[end:dip + 1] < lo) | (seg[end:dip + 1] > hi))[0]
-        release = end + (leave[0] if len(leave) else 0) - 1
+        # Release: the last sample still at the held level (within its noise) before the reading drops towards
+        # the free fall, the same rule as the impact start relative to the free fall level
+        held = seg[run_start:last + w]
+        level = np.median(held)
+        noise = 1.4826 * np.median(np.abs(held - level))
+        threshold = level - max(config.onset_noise_factor * noise, config.onset_min_rise_g)
+        leave = np.where(seg[last + w:dip + 1] < threshold)[0]
+        release = last + w + (leave[0] if len(leave) else 0) - 1
         return start + int(max(release, 0))
     return None
 
 
 def find_impact_end(accel, impact_start, release, peak, config):
     """
-    First sample after the peak where the downward velocity, integrated from rest at the release, reaches zero.
+    End of the impact: the first sample after the peak where the reading falls below `end_below_g` (the probe has
+    stopped decelerating). Not where the integrated velocity reaches zero, because that velocity drifts over long
+    falls (see `integration_residual`).
     """
     end_limit = min(peak + _seconds(config.max_impact_s), len(accel))
-    a = (accel[release:end_limit] - 1.0) * GRAVITY_CONST
-    v = np.concatenate([[0.0], np.cumsum((a[1:] + a[:-1]) / 2) / SAMPLE_RATE_HZ])
-    downward = -v
-    after = np.where(downward[peak - release:] <= 0)[0]
-    if len(after) == 0:
+    below = np.where(accel[peak:end_limit] < config.end_below_g)[0]
+    if len(below) == 0:
         return None
-    return int(release + peak - release + after[0])
+    return int(peak + below[0])
 
 
 def classify_medium(accel, release, impact_start, config):
@@ -198,7 +202,7 @@ def find_window(accel, peak, config=PhaseDetectionConfig(), origin=0):
 
     end = find_impact_end(accel, start, release, peak, config)
     if end is None:
-        window.problems.append("impact end (velocity doesn't reach zero)")
+        window.problems.append("impact end (reading doesn't fall back below the resting level)")
         return window, info
     window.impulse_end = end - origin
 

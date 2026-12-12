@@ -33,24 +33,26 @@ only applied in water.
 
 A first version of the phase model is in `bluedrop.detection.phases`
 (experimental, compared with the legacy detector by `tools/compare_detectors.py`).
-On 185 confirmed drops of PRJ-2661 and Mouth_1:
+The impact start is where the reading leaves the free fall level by more than its
+noise, the release where it leaves the held level, and the impact end where it
+falls back below 1.05 g after the peak. On 185 confirmed drops of PRJ-2661 and
+Mouth_1:
 
-- The impact start is stable (unchanged under a $10^(-9)$ g perturbation) and
-  within a few samples of the legacy impact start.
-- The impact end is taken where the velocity integrated from the release
-  returns to zero. On long falls through water it doesn't: integrated over
-  seconds, a few hundredths of a g of sensor bias or tilt leave about 1 m/s
-  after the impact (57 drops). The legacy pipeline integrates from the release
-  in the same way, so its impact velocities and depths on long falls carry the
-  same drift.
-- Some releases are gradual (the reading slides from 1 to 0 g over about
-  0.2 s) and some drops have no free fall: the reading stays at 0.9--1 g because
-  the probe is already at terminal velocity on the rope (15 drops).
+- Coverage: 170 complete windows (legacy 175).
+- The impact end agrees with the legacy one within 2 samples for 99 % of drops;
+  the impact start within a few samples.
+- Stability: no window changes under a $10^(-9)$ g change of the signal; 7.6 %
+  of the legacy windows do.
+- Release: integrating from the phase release leaves less velocity at the first
+  still moment after the impact than from the legacy release in 86 % of the 87
+  drops where both can be compared (median 0.31 to 0.20 m/s). The phase release
+  is a median 56 ms later, where the reading leaves the held level, while the
+  legacy release can sit before a gradual let-go.
+- 15 drops have no held period before the fall (the probe is already at
+  terminal velocity on the rope) and get no release.
 
-The open question is how to get the impact velocity without the drift:
-integrating from the release, integrating the impact alone backwards from rest
-at its end, or the velocity from the pore pressure in the last part of the fall
-in water (the rate of change of the hydrostatic pressure).
+There is no ground truth for the release and impact start; hand picked windows
+on a sample of drops would be the definitive test.
 
 == Classifier
 
