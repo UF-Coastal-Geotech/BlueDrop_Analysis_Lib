@@ -19,3 +19,4 @@
 
 ### Fixed
 - `pffpFile.stitch_accelerometers()` failed when only one accelerometer was selected (#8).
+- `pffpFile.stitch_accelerometers()` now picks the sensor using the largest reading magnitude, so negative readings beyond a sensor's range (e.g. rebound after impact) no longer use a saturated sensor. When every sensor is saturated the largest range sensor is used instead of the smallest. In the Mouth_1 data this only changes samples in `bLog0D39.bin` outside the drop.

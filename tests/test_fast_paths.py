@@ -29,9 +29,9 @@ def tightest_sensor_reference(row, resolutions):
     """
     Row by row version of the stitching rule in pffpFile.stitch_accelerometers.
     """
-    value = np.nanmax(row) if not np.all(np.isnan(row)) else np.nan
+    value = np.nanmax(np.abs(row)) if not np.all(np.isnan(row)) else np.nan
     valid = [res for res in resolutions if res >= value]
-    chosen = min(valid) if valid else min(resolutions)
+    chosen = min(valid) if valid else max(resolutions)
     return row[resolutions.index(chosen)]
 
 
@@ -43,6 +43,7 @@ def test_stitch_accelerometers():
     values[5, :] = np.nan          # all NaN row
     values[6, 1] = np.nan          # partial NaN row
     values[7, :] = [400, 400, 400, 400]  # larger than every sensor range
+    values[8, :] = [-1.7, -5.2, -5.3, -5.4]  # negative reading beyond the 2g range
     df = pd.DataFrame(values, columns=labels)
 
     expected = [tightest_sensor_reference(row, resolutions) for row in values]
@@ -50,6 +51,8 @@ def test_stitch_accelerometers():
     file = pffpFile.__new__(pffpFile)
     file.stitch_accelerometers(df, labels)
     np.testing.assert_array_equal(file.concat_accel.to_numpy(), expected)
+    assert file.concat_accel[7] == 400
+    assert file.concat_accel[8] == -5.2
 
 
 def test_stitch_single_accelerometer():

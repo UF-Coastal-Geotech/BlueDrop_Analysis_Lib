@@ -648,14 +648,15 @@ class pffpFile(BinaryFile):
         resolutions = np.array([res_dict[label] for label in accel_labels])
         values = accel_df[accel_labels].to_numpy(dtype = float)
 
-        # For every row use the sensor with the smallest range that still contains the row max.
-        # If no sensor contains the row max, fall back to the smallest range sensor
+        # For every row use the sensor with the smallest range that still contains the largest
+        # magnitude reading (negative readings saturate too). If no sensor range contains it, all
+        # the sensors are saturated so use the largest range sensor
         with np.errstate(invalid = "ignore"):
-            row_max = np.fmax.reduce(values, axis = 1)
+            row_max = np.fmax.reduce(np.abs(values), axis = 1)
             valid = resolutions[np.newaxis, :] >= row_max[:, np.newaxis]
 
         valid_res = np.where(valid, resolutions[np.newaxis, :], np.inf)
-        col_index = np.where(valid.any(axis = 1), np.argmin(valid_res, axis = 1), np.argmin(resolutions))
+        col_index = np.where(valid.any(axis = 1), np.argmin(valid_res, axis = 1), np.argmax(resolutions))
 
         series = pd.Series(values[np.arange(len(values)), col_index], index = accel_df.index)
         self.concat_accel = series
