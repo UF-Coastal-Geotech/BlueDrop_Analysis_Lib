@@ -40,6 +40,16 @@ $ q_"Dyn" = F_"Br" / A_c $
 
 The frontal area is the area of the circular base, $A_f = pi r_"base"^2$.
 
+#note(kind: "Caution")[At the start of the impulse the penetration depth is
+close to zero, so the contact area is only the area of the cone tip
+($pi (0.22 "cm")^2 approx 0.15 "cm"^2$ for the standard cone). Dividing the
+bearing force by this area gives very large $q_"Dyn"$ values (1--5 MPa in the
+Mouth_1 and Brazos regression data) that come from the choice of the first
+impulse sample, not from the soil. In 31 of 33 regression drops the maximum
+$q_"Dyn"$ is at the first sample, and moving the impulse start by one sample
+(0.5 ms) changes it by up to 85 %. Don't use the maximum over the whole impulse
+as a summary value; use the profile below a minimum penetration depth.]
+
 Implemented in #fn("calc_air_drop_dyn_bearing") and
 #fn("calc_water_drop_dyn_bearing").
 
