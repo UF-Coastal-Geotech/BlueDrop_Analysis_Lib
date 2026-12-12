@@ -50,6 +50,17 @@ $phi_"cv" = 31 degree$ to $33 degree$.
 Implemented in #fn("calc_white_qNet_dyn"), #fn("calc_white_failure_mean_eff_stress"),
 #fn("calc_mohr_coulomb_su") and #fn("calc_qNet_undrained").
 
+#note(kind: "Under review")[When #fn("calc_qNet_dyn_at_vel") is called with
+`calc_relative_density=True`, $q_"net,d"$ is solved together with
+$D_r = D_r^"Jamiolkowski" (q_"net,d")$. Previously the undrained term
+$q_"net,ud"$ at the target velocity was then computed from the
+`relative_density` argument, so the drained and undrained terms could use
+different relative densities. It now uses the $D_r$ that matches the solved
+$q_"net,d"$, so a single $D_r$ is used for both terms, as in
+#cite(<white2018>, form: "prose"). This change is kept for now but is still
+being reviewed: the input value may have been intended as a known relative
+density for the undrained term.]
+
 == Friction angle
 
 The density method @albatal2020[Eq. 9]:
