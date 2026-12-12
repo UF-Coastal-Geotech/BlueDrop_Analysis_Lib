@@ -51,3 +51,22 @@ def test_release_before_impact_with_pre_impact_bump():
     accel[bump:bump + 40] += 2.0 * np.sin(np.linspace(0, np.pi, 40))
     window, _ = phases.find_window(accel, truth["peak"])
     assert abs(window.release - truth["release"]) <= 2
+
+
+def test_integration_residual_measures_drift():
+    from bluedrop.detection.common import DropWindow
+    from bluedrop.processing.integration import find_still_period, integration_residual
+    accel, truth = synthetic_drop(fall_level=0.0)
+    accel = np.concatenate([accel, np.ones(3 * FS)])
+    pressure = np.zeros(len(accel))
+    window = DropWindow(peak=truth["peak"], release=truth["release"], impulse_start=truth["impulse_start"],
+                        impulse_end=truth["peak"] + 40)
+    still = find_still_period(accel, pressure, window.impulse_end)
+    assert still is not None
+    exact = integration_residual(accel, window, still)
+    # A constant reading error of +0.01 g over the integration time shows as the matching velocity
+    biased = integration_residual(accel + 0.01, window, still)
+    seconds = (still - window.release) / FS
+    assert abs((exact - biased) - 0.01 * 9.80665 * seconds) < 1e-6
+    # A probe moving steadily (pressure changing) isn't still
+    assert find_still_period(accel, np.linspace(0, 50, len(accel)), window.impulse_end) is None

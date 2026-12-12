@@ -123,6 +123,39 @@ The impact profile is the part from the impact start to its end, with the
 velocity positive downward and the penetration depth measured from the impact
 start. Sample times are $i \/ 2000$ s.
 
+*Integration drift.* The integration scheme isn't a significant error source:
+trapezoid and Simpson integration agree to 0.005 m/s at impact. The reading
+itself is off by about 0.01--0.03 g (sensor offset, tilt), which integrates to a
+velocity error that grows with time: about 0.1 m/s per second of integration for
+0.01 g. To measure it, the velocity is integrated on to the first moment after
+the impact when the probe is still, which needs a quiet 1 g reading *and* flat
+pore pressure, because a probe pulled up at constant speed also reads a quiet
+1 g. There the velocity should be zero; the drops table reports it as
+`integration_residual_m_s` (median 0.15 m/s in the PRJ-2661 and Mouth_1 data)
+and a file with a residual above 0.5 m/s needs review.
+
+The residual isn't used to correct the profiles. A zero velocity correction
+(removing the residual as a constant bias) lowers the residual at a later still
+moment from 0.56 to 0.20 m/s, but it can't be verified independently and it
+changes q#sub[sbc] by 5 % (median, 44 % at the 90th percentile) through the
+penetration depth, about 20 % on the short Brazos penetrations. The impact
+velocity from integrating the impact alone backwards from rest agrees with the
+one from the release to 0.1--0.3 m/s, but the end of the impact isn't
+necessarily at rest because the accelerometers oscillate there.
+
+== Reprocessing
+
+Every result folder holds the `config.json` it was produced with, so after a
+change to the methods (detection, drag, drift handling) a survey is reprocessed
+with
+
+```
+bluedrop process --config outputs/brazos/config.json --out outputs/brazos_v2
+```
+
+which makes it practical to back process the historic BlueDrop data whenever
+the methods improve. The changelog lists every change that affects results.
+
 == Results
 
 `result.drops_table()` has one row per drop: the drop window, drop type and

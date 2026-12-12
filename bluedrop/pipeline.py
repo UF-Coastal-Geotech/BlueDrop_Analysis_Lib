@@ -11,7 +11,7 @@ from bluedrop.detection import legacy
 from bluedrop.detection.common import DropWindow
 from bluedrop.io.calibration import calibrate
 from bluedrop.io.raw import UnreadableFileError, read_raw
-from bluedrop.processing.integration import integrate_drop, sample_times
+from bluedrop.processing.integration import find_still_period, integrate_drop, integration_residual, sample_times
 from bluedrop.processing.stitch import stitch_accelerometers
 
 DEFAULT_ACCELEROMETERS = ("2g_accel", "18g_accel", "50g_accel", "250g_accel")
@@ -42,6 +42,9 @@ class DropResult:
         "water" or "air", and where it came from. Set by the survey.
     bearing : dict
         Bearing table (see `bearing_table`) per area type. Set by the survey.
+    integration_residual : float or None
+        Velocity (m/s) integrated from the release to the first still moment after the impact (quiet 1 g and flat
+        pore pressure), which should be zero. None when the probe isn't still within 5 s in the same file.
     """
     file: str
     index: int
@@ -51,6 +54,7 @@ class DropResult:
     drop_type: str = None
     drop_type_source: str = None
     bearing: dict = field(default_factory=dict)
+    integration_residual: float = None
 
     @property
     def processed(self):
@@ -122,7 +126,8 @@ def load_accel(path, calibration, accelerometers):
 
 
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
-                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None):
+                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
+                 max_integration_residual=0.5):
     """
     Read, calibrate, detect and integrate every drop in one file.
 
@@ -139,6 +144,8 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     previous, following : numpy.ndarray, optional
         Stitched acceleration of the files recorded directly before and after this one. Drops are still found
         in this file only, but their release can be in the previous file and their impulse end in the next one.
+    max_integration_residual : float, optional
+        Drops whose integration residual (m/s) is larger are processed but the file is marked for review.
 
     Returns
     -------
@@ -174,6 +181,9 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                                 impulse_end=m.impulse_end, manual=True)
             drop = DropResult(file=name, index=i, window=window)
             drop.release, drop.impulse = integrate_drop(context, window, origin)
+            still = find_still_period(accel, sensors["pore_pressure"].to_numpy(), m.impulse_end)
+            if still is not None:
+                drop.integration_residual = integration_residual(context, window, still, origin)
             result.drops.append(drop)
         result.status = PROCESSED
         result.reasons.append("drops picked by hand")
@@ -203,6 +213,19 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
             drop.release, drop.impulse = integrate_drop(context, drop.window, origin)
         else:
             result.reasons.extend(f"drop {drop.index}: {p} not found" for p in drop.window.problems)
+
+    # Integration drift check: velocity at the first still moment after the impact should be zero
+    pressure = sensors["pore_pressure"].to_numpy()
+    for drop in result.drops:
+        if not drop.processed:
+            continue
+        still = find_still_period(accel, pressure, drop.window.impulse_end)
+        if still is not None:
+            drop.integration_residual = integration_residual(context, drop.window, still, origin)
+            if abs(drop.integration_residual) > max_integration_residual:
+                result.reasons.append(f"drop {drop.index}: velocity {drop.integration_residual:.2f} m/s when still "
+                                      f"after the impact (integration drift)")
+                problems.append("integration drift")
 
     complete = all(d.processed for d in result.drops) and len(unconfirmed) == 0
     result.status = PROCESSED if complete and not problems else NEEDS_REVIEW

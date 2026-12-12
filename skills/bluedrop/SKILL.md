@@ -104,6 +104,9 @@ Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `b
 - Default `drag_coeff` = 0.38 (provisional, `PROVISIONAL_DRAG_COEFF`, refit with `python -m tools.fit_drag`); it
   includes the rope. Pore pressure reads ~6-12 kPa in air (offset drifts). Brazos drops are mostly air into
   shallow water.
+- Velocity is integrated from the release (user's choice; the impulse end isn't reliably at rest). Drift (0.01-0.03 g
+  reading errors) is reported as `integration_residual_m_s` (velocity at the first still moment: quiet 1 g AND flat
+  pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
 - q_sbc columns: `qsbc_<area[:4]>_<k>` for `log`, `qsbc_<area[:4]>_<type>_<k>` for `Brilli`, `invHyperSin`,
   `powerLaw`. No strain rate correction (f_SR = 1) where velocity <= 0.
 - Theory, equations and verified references (Albatal 2020, Jaber & Stark 2023, Brilli 2023, Jamiolkowski 2003,

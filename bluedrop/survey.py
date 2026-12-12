@@ -67,7 +67,8 @@ class Survey:
         cfg = self.config
         context = [load_accel(p, self.calibration, cfg.accelerometers) if p else None for p in (previous, following)]
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
-                              manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1])
+                              manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
+                              max_integration_residual=cfg.max_integration_residual)
         for drop in result.drops:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index)
             if not drop.processed:
@@ -222,7 +223,8 @@ class SurveyResult:
                                 "impulse_duration_s": (w.impulse_end - w.impulse_start) / SAMPLE_RATE_HZ,
                                 "impact_velocity_m_s": imp["velocity"].iloc[0],
                                 "max_decel_g": np.nanmax(decel_g),
-                                "penetration_depth_m": np.nanmax(depth)})
+                                "penetration_depth_m": np.nanmax(depth),
+                                "integration_residual_m_s": d.integration_residual})
                     for area, table in d.bearing.items():
                         for col in table.columns:
                             if col.startswith(("qDyn", "qsbc")):

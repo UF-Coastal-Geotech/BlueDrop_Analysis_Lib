@@ -52,3 +52,31 @@ def integrate_drop(accel_g, window, origin=0):
     imp["velocity"] = -1 * imp["velocity"]
     imp["displacement"] = -1 * (imp["displacement"] - imp["displacement"].iloc[0])
     return release, imp
+
+
+def find_still_period(accel_g, pressure_kpa, start, max_search_s=5.0, window_s=0.5, max_std_g=0.02,
+                      max_pressure_rate_kpa_s=1.0):
+    """
+    First moment after `start` when the probe is still: over `window_s` the reading is a quiet ~1 g AND the pore
+    pressure is flat. A quiet 1 g reading alone isn't enough, since the probe being pulled up at constant speed
+    reads the same. Returns the sample in the middle of the window, or None.
+    """
+    win = int(window_s * SAMPLE_RATE_HZ)
+    stop = min(start + int(max_search_s * SAMPLE_RATE_HZ), len(accel_g) - win, len(pressure_kpa) - win)
+    t = np.arange(win) / SAMPLE_RATE_HZ
+    for i in range(max(start, 0), stop, 50):
+        seg = accel_g[i:i + win]
+        if np.std(seg) < max_std_g and abs(np.mean(seg) - 1) < 0.15 \
+                and abs(np.polyfit(t, pressure_kpa[i:i + win], 1)[0]) < max_pressure_rate_kpa_s:
+            return i + win // 2
+    return None
+
+
+def integration_residual(accel_g, window, still, origin=0):
+    """
+    Downward velocity (m/s) integrated from rest at the release to a still moment after the impact, which should
+    be zero. It measures the integration drift: a constant reading error of 0.01 g gives about 0.1 m/s per second
+    of integration. `still` is relative to `origin` like the window.
+    """
+    seg = (accel_g[window.release + origin:still + origin + 1] - 1.0) * GRAVITY_CONST
+    return float(-np.trapezoid(seg, dx=1 / SAMPLE_RATE_HZ))
