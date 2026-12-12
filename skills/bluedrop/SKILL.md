@@ -121,7 +121,7 @@ Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `b
 
 | Dataset | Location | Unit / calibration | Ground truth |
 |---|---|---|---|
-| Mouth_1 (VIMS) | `Mouth_1/` (8 files) | BD3 Sequim_2021, cone April_2024, water | 1 drop per file |
+| Mouth_1 (VIMS) | `Mouth_1/` (8 files, tracked in git so CI runs its regression test) | BD3 Sequim_2021, cone April_2024, water | 1 drop per file |
 | DesignSafe PRJ-2661, Texas rivers 2018 (Jaber, Stark) | `test_data/PRJ-2661/` (1,628 files) | BD2 and BD3, Texas_2018, water, rope | BD3 field logs give drops per file; BD2 logs only file ranges |
 | VT figshare 14101769 (Albatal), FRF Duck NC 2015-16 | `test_data/VT-14101769/FRF_Beach/` | BD2 Texas_2018 fits | FRF workbooks: 413 drops with water depth 0.06-14 m, impact velocity, max decel (only shallowest are air/swash candidates) |
 | VT figshare 14101769, Alaska 2014-15 | `test_data/VT-14101769/` | 200g/250g don't fit any calibration | ignored (user's choice) |

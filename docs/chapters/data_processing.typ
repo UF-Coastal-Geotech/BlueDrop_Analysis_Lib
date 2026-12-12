@@ -1,22 +1,63 @@
 #import "../template.typ": *
 
-= Data Processing Workflow
+= Processing Workflow
 
-== Reading binary files
+== Surveys
 
-BlueDrop binary files store each sensor sample as a 3-byte, big-endian, signed
-integer. #fn("BinaryFile.read_binary_integers") decodes the whole file at once
-with NumPy, and #fn("BinaryFile.binary_file_2_df") reshapes the values into one
-column per sensor.
+A survey is a folder of raw files from one BlueDrop and one calibration. All
+settings live in a `SurveyConfig`, which is built in code and saved as JSON with
+the results so a survey can be reprocessed the same way:
 
-== Calibration
+```python
+import bluedrop as bd
 
-// TODO: describe calibration factor spreadsheet and unit conversion.
+cfg = bd.SurveyConfig(data_dir="BD 3 Brazos River July 19 bin files",
+                      unit=3, calibration="Texas_2018", k_factors=[0.5, 1.0])
+cfg.set_drop_type("air", files=["bLog04FC"])   # per file or per drop
+result = bd.Survey(cfg).process(workers=8)
+result.save("outputs/brazos")
+```
+
+Processing never changes the data folder. Each file is processed on its own with
+its neighbours as context, so `workers > 1` runs files in parallel with results
+identical to `workers = 1`.
+
+== File status and review
+
+Every file gets a status and the reasons for it:
+
+#table(
+  columns: (auto, 1fr),
+  stroke: none,
+  table.hline(),
+  [*Status*], [*Meaning*],
+  table.hline(stroke: 0.5pt),
+  [`processed`], [Every drop found and processed],
+  [`no_drop`], [No drop: no acceleration peak large enough to be an impact],
+  [`needs_review`], [A possible drop couldn't be processed automatically],
+  [`unreadable`], [The file has no complete row (e.g. 0 bytes)],
+  table.hline(),
+)
+
+A file that might contain a drop is never `no_drop`. It needs review when an
+acceleration peak has no matching pore pressure change, when the number of
+acceleration and pressure drops disagree and the acceleration reaches the
+minimum peak height (2 g), or when a drop's release or impact can't be found.
+Peaks without a matching pressure change are listed as candidate drops with
+their detected window but aren't processed. All other drops of a file that needs
+review are processed, so only the uncertain parts have to be looked at again.
+
+To review a file, plot it (interactively to read sample indices), pick the
+release, impact start and impact end, add them with
+`cfg.add_manual_drop(file, release, impulse_start, impulse_end)` and reprocess
+that file. Hand picked drops replace detection for the file and are saved with
+the config. `result.export_review_folder(folder)` copies the files that need
+review to a folder for people who prefer working with files.
 
 == Stitching accelerometers
 
 Each BlueDrop carries several accelerometers with different ranges
-(2 g, 18 g, 50 g, 200 g, 250 g). #fn("pffpFile.stitch_accelerometers") builds a
+(2 g, 18 g, 50 g, 200 g, 250 g). #fn("bluedrop.processing.stitch_accelerometers") builds a
 single acceleration record by selecting, at every sample, the sensor with the
 tightest range that still contains the largest reading magnitude, so negative
 readings are handled too. If no sensor range contains it, every sensor is
@@ -48,10 +89,57 @@ sample-to-sample rise of normal impacts, so at most 1--2 samples ($<= 1$ ms)
 could be missing and no gap is consistent with the data. Files of a recording
 are treated as continuous.
 
-== Drop detection
+== Drop detection (current algorithm)
 
-// TODO: describe find_drops, tolerances, release point and impact detection.
+The current detector is the original algorithm of the library, kept unchanged
+apart from the review rules above (`bluedrop.detection.legacy`). It will be
+replaced (see the Planned Detection chapter); the survey tool keeps it as the
+baseline. Its tolerances are in the original units (minutes, g, kPa).
+
++ *Drop peaks.* Peaks in the stitched acceleration above a fraction of the
+  file's maximum (0.6 when the maximum is below 6 g, otherwise 0.4), and at
+  least 2 g, at least 1.8 s apart.
++ *Pressure check.* When the pore pressure exceeds 0.5 kPa, the derivative of
+  the pressure smoothed over 2,500 samples is searched for peaks above 12 times
+  the maximum smoothed pressure, at least 4.8 s apart. An acceleration peak is
+  confirmed by a pressure peak within 1.2 s.
++ *Impact end.* The second sample after the peak where the acceleration is below
+  1.05 g.
++ *Impact start.* The first sample before the peak where the jerk of the
+  smoothed acceleration exceeds a tolerance that grows with the peak
+  acceleration, searched up to 0.3 s before the peak.
++ *Release.* The last sample between 0.95 and 1.15 g before the free fall
+  closest to the peak (a dip of the reading below 0.4 g).
 
 == Integration to velocity and depth
 
-// TODO: describe integration of deceleration to velocity and penetration depth.
+From the release to the end of the impact the probe acceleration is
+$a_p = (a_"reading" - 1) g$, integrated with the trapezoidal rule from rest at
+the release:
+
+$ v(t) = integral_(t_"release")^t a_p dif t, quad z(t) = integral_(t_"release")^t v dif t $
+
+The impact profile is the part from the impact start to its end, with the
+velocity positive downward and the penetration depth measured from the impact
+start. Sample times are $i \/ 2000$ s.
+
+== Results
+
+`result.drops_table()` has one row per drop: the drop window, drop type and
+where it came from, the drag coefficient, whether it spans files, the fall time,
+impulse duration, impact velocity, maximum deceleration and penetration depth,
+and for every bearing column (q#sub[Dyn] and q#sub[sbc] per contact area and k
+factor) four summaries:
+
+- the maximum,
+- the value at the maximum deceleration,
+- the median over the loading phase (until the maximum depth),
+- the depth of the maximum.
+
+The maximum is often at the first samples of the impact, where the contact area
+is only the cone tip (see the caution in the Bearing Capacity chapter). The value
+at the maximum deceleration is the most stable summary: it changes by 8 % when
+the impact start moves by one sample, against 32 % for the maximum.
+`result.save()` writes `config.json`, `files.csv`, `drops.csv` and one profile CSV
+per drop (time, deceleration, velocity, depth, contact area, q#sub[Dyn],
+q#sub[sbc]).

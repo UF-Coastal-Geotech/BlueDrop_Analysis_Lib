@@ -14,6 +14,7 @@
   )
   set text(font: ("Libertinus Serif", "New Computer Modern"), size: 11pt)
   set par(justify: true)
+  show table: set par(justify: false)
   set heading(numbering: "1.1")
   set math.equation(numbering: "(1)")
   show raw.where(block: true): block.with(
