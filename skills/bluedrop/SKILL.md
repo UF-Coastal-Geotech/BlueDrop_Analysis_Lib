@@ -5,7 +5,8 @@ description: Working with the BlueDrop Analysis Library (UF Coastal Geotech) and
 
 # BlueDrop Analysis Library
 
-Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `lib/` (import as `lib.data_classes...`).
+Repo: `UF-Coastal-Geotech/BlueDrop_Analysis_Lib`. Python package is `bluedrop/` (import as `bluedrop.data_classes...`;
+it was `lib` before the restructure). Install with `pip install -e .` from the repo root.
 Conda env: `PFFP_Analysis` (`conda env create --file environment_linux.yml`). `conda run` does not pass stdin, so
 write scripts to a file instead of using heredocs with `conda run ... python -`.
 
@@ -65,7 +66,7 @@ parabola `radius_coeff` is a length in cm (r^2 = radius_coeff * depth).
 ## Library pipeline
 
 ```python
-from lib.data_classes.pffpFolder import pffpDataFolder
+from bluedrop.data_classes.pffpFolder import pffpDataFolder
 folder = pffpDataFolder(data_dir, pffp_id=3, calibration_factor_dir=calib_xlsx, survey_name="name")
 folder.read_calibration_excel_sheet()
 folder.get_sensor_calibration_params("Sequim_2021")

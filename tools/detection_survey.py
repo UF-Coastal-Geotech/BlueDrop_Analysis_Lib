@@ -20,9 +20,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from lib.data_classes.pffpFile import pffpFile
-from lib.data_classes.pffpFolder import pffpDataFolder
-from lib.data_classes.exceptions import zeroLenError
+from bluedrop.data_classes.pffpFile import pffpFile
+from bluedrop.data_classes.pffpFolder import pffpDataFolder
+from bluedrop.data_classes.exceptions import zeroLenError
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CALIBRATION_DIR = os.path.join(REPO_DIR, "calibration_factors", "BlueDrop_Calibration_Factors.xlsx")

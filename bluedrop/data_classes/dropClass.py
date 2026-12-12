@@ -7,14 +7,14 @@ import matplotlib.pyplot as plt
 import plotly.graph_objects as go
 import datetime
 
-from lib.data_classes.exceptions import zeroLenError
-from lib.signal_processing.signal_function import moving_average
-from lib.general_functions.helper_functions import convert_accel_units, convert_time_units, convert_mass_units, convert_length_units
-from lib.general_functions.global_constants import GRAVITY_CONST, ALLOWED_TIP_TYPES_LIST
-from lib.mechanics_functions.bearing_capacity_funcs import calc_dyn_bearing_capacity, calc_qs_bearing_capacity
-from lib.pffp_functions.cone_area_funcs import calc_pffp_contact_area
-from lib.pffp_functions.basic_geometry_funcs import calcCircleArea
-from lib.general_functions.arrayIO import check_arr_zero_length
+from bluedrop.data_classes.exceptions import zeroLenError
+from bluedrop.signal_processing.signal_function import moving_average
+from bluedrop.general_functions.helper_functions import convert_accel_units, convert_time_units, convert_mass_units, convert_length_units
+from bluedrop.general_functions.global_constants import GRAVITY_CONST, ALLOWED_TIP_TYPES_LIST
+from bluedrop.mechanics_functions.bearing_capacity_funcs import calc_dyn_bearing_capacity, calc_qs_bearing_capacity
+from bluedrop.pffp_functions.cone_area_funcs import calc_pffp_contact_area
+from bluedrop.pffp_functions.basic_geometry_funcs import calcCircleArea
+from bluedrop.general_functions.arrayIO import check_arr_zero_length
 
 # TODO: In the future add a bearing capacity class to store all of the information about a bearing capacity calculation
 # TODO: make a pffp class that store all of the information about the pffp

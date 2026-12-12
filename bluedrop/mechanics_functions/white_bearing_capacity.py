@@ -3,9 +3,9 @@ import numpy as np
 from scipy.optimize import fsolve
 
 # Libary imports
-from lib.general_functions.global_constants import GRAVITY_CONST, DEBUG
-from lib.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
-from lib.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
+from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
+from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
 
 # TODO: Look other these functions and make sure all of the possible inputs into each of the nested functions 
 # are incldued in the external function

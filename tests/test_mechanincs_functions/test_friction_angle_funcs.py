@@ -1,4 +1,4 @@
-from lib.mechanics_functions.friction_angle_funcs import (calc_Duncan_friction_angle, 
+from bluedrop.mechanics_functions.friction_angle_funcs import (calc_Duncan_friction_angle, 
                                                  calc_Alabatal_friction_angle)
 import numpy as np
 

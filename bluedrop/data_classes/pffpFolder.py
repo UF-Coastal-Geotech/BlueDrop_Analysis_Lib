@@ -4,10 +4,10 @@ import os
 import shutil
 import time 
 
-from lib.data_classes.folder import Folder
-from lib.data_classes.pffpFile import pffpFile
-from lib.general_functions.helper_functions import create_folder_if_not_exists, progress_bar
-from lib.data_classes.exceptions import zeroLenError
+from bluedrop.data_classes.folder import Folder
+from bluedrop.data_classes.pffpFile import pffpFile
+from bluedrop.general_functions.helper_functions import create_folder_if_not_exists, progress_bar
+from bluedrop.data_classes.exceptions import zeroLenError
 
 class pffpDataFolder(Folder):
     """

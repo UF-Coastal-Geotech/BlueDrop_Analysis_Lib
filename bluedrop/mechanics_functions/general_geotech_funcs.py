@@ -2,7 +2,7 @@
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def calc_consolidation_coeff(diameter, t_50, T_50 = 0.6):
     """

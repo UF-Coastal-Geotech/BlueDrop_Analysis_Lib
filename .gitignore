@@ -28,3 +28,6 @@ foo3
 # Raw test data downloaded locally (see test_data/*/SOURCE.md)
 /test_data/
 
+
+# Packaging
+*.egg-info/

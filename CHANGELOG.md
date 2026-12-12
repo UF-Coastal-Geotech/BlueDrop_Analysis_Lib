@@ -12,6 +12,7 @@
 - `BinaryFile.read_binary_integers()`: reads a binary file straight into a numpy integer array.
 
 ### Changed
+- The package is renamed from `lib` to `bluedrop` (`from bluedrop.data_classes...`). `setup.py` is replaced by `pyproject.toml`; install with `pip install -e .`. scikit-learn and joblib for the random forest model are an optional extra (`pip install -e .[ml]`).
 - `BinaryFile.binary_file_2_df()` decodes all values at once with numpy instead of one 3-byte chunk at a time.
 - `pffpFile.stitch_accelerometers()` selects the sensor for every row at once instead of with a row-wise `DataFrame.apply`.
 - Together these make `pffpDataFolder.analyze_all_files()` about 70x faster on the Mouth_1 data (30 s to 0.4 s). Output is unchanged.

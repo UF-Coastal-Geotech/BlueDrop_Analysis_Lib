@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from lib.data_classes.pffpFolder import pffpDataFolder
+from bluedrop.data_classes.pffpFolder import pffpDataFolder
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE_DIR = os.path.dirname(os.path.abspath(__file__))

@@ -2,8 +2,8 @@
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST, DEBUG
-from lib.mechanics_functions.fluid_funcs import calc_drag_force
+from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.mechanics_functions.fluid_funcs import calc_drag_force
 
 def calc_air_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal_area, soil_contact_area, 
                               drag_coeff, gravity, rho_air):

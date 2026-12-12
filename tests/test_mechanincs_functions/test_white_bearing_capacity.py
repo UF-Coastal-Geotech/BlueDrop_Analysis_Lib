@@ -1,4 +1,4 @@
-from lib.mechanics_functions.white_bearing_capacity import (calc_qNet_dyn_at_vel,
+from bluedrop.mechanics_functions.white_bearing_capacity import (calc_qNet_dyn_at_vel,
                                                             calc_dimensionless_velocity,
                                                             calc_white_qNet_dyn,
                                                             calc_qNet_undrained,
@@ -10,14 +10,14 @@ import scipy
 from scipy.optimize import fsolve
 
 # Libary imports
-from lib.general_functions.global_constants import GRAVITY_CONST, DEBUG
-from lib.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
-from lib.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density                                             
+from bluedrop.general_functions.global_constants import GRAVITY_CONST, DEBUG
+from bluedrop.mechanics_functions.general_geotech_funcs import calc_dimensionless_velocity, calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
+from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density                                             
 # Standard imports
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_qNet_dyn_at_vel():
     """

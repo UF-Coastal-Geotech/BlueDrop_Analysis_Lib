@@ -6,12 +6,12 @@ import pandas as pd
 import pytest
 from scipy.integrate import quad
 
-from lib.data_classes.dropClass import Drop
-from lib.mechanics_functions.bearing_capacity_funcs import calc_qs_bearing_capacity
-from lib.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
-from lib.mechanics_functions.white_bearing_capacity import find_qNet_dry_2, calc_white_qNet_dyn, calc_qNet_undrained
-from lib.mechanics_functions.general_geotech_funcs import calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
-from lib.pffp_functions.basic_geometry_funcs import calcParabolaSurfaceArea
+from bluedrop.data_classes.dropClass import Drop
+from bluedrop.mechanics_functions.bearing_capacity_funcs import calc_qs_bearing_capacity
+from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
+from bluedrop.mechanics_functions.white_bearing_capacity import find_qNet_dry_2, calc_white_qNet_dyn, calc_qNet_undrained
+from bluedrop.mechanics_functions.general_geotech_funcs import calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
+from bluedrop.pffp_functions.basic_geometry_funcs import calcParabolaSurfaceArea
 
 CORRECTIONS = [("log", 0.5), ("Brilli", 0.31), ("invHyperSin", 0.5), ("powerLaw", 0.05)]
 

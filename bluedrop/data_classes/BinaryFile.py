@@ -1,8 +1,8 @@
 import pandas as pd
 import numpy as np
 
-from lib.data_classes.fileClass import File
-from lib.data_classes.Type_Mixin import TypeMixin
+from bluedrop.data_classes.fileClass import File
+from bluedrop.data_classes.Type_Mixin import TypeMixin
 
 
 # Binary file class inherits the File class and the TypeMixin

@@ -1,6 +1,6 @@
 from numpy import sqrt as np_sqrt
 
-from lib.general_functions.global_constants import PI_CONST
+from bluedrop.general_functions.global_constants import PI_CONST
 
 def calcCylinderSurfaceArea(radius, height):
     """

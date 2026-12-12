@@ -1,10 +1,10 @@
-from lib.mechanics_functions.relative_density_funcs import (calc_Albatal_rel_density, 
+from bluedrop.mechanics_functions.relative_density_funcs import (calc_Albatal_rel_density, 
                                                  calc_Jamiolkowski_relative_density)
 # Standard imports
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_Albatal_rel_density():
     """

@@ -2,8 +2,8 @@
 import numpy as np
 
 # Libary imports
-from lib.mechanics_functions.general_geotech_funcs import calc_cambridge_mean_eff_stress
-from lib.general_functions.global_constants import DEBUG
+from bluedrop.mechanics_functions.general_geotech_funcs import calc_cambridge_mean_eff_stress
+from bluedrop.general_functions.global_constants import DEBUG
 
 def  calc_Albatal_rel_density(max_deceleration):
     """

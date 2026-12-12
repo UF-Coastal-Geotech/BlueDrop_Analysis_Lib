@@ -1,5 +1,5 @@
 # Make this into a class that handles the IO of arrays
-from lib.data_classes.exceptions import zeroLenError
+from bluedrop.data_classes.exceptions import zeroLenError
 
 
 def check_arr_zero_length(arr, err_message):

@@ -1,10 +1,10 @@
-from lib.mechanics_functions.soil_characteristic_funcs import (calc_firmness_factor)
+from bluedrop.mechanics_functions.soil_characteristic_funcs import (calc_firmness_factor)
                                                  
 # Standard imports
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_firmness_factor():
     """

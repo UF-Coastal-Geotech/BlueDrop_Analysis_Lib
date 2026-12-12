@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 
 # From local library
-from lib.pffp_functions.basic_geometry_funcs import calcCircleArea, calcConeLateralSurfaceArea, calcCylinderSurfaceArea, calcParabolaSurfaceArea
-from lib.general_functions.global_constants import ALLOWED_TIP_TYPES_LIST
+from bluedrop.pffp_functions.basic_geometry_funcs import calcCircleArea, calcConeLateralSurfaceArea, calcCylinderSurfaceArea, calcParabolaSurfaceArea
+from bluedrop.general_functions.global_constants import ALLOWED_TIP_TYPES_LIST
 
 
 def calc_pffp_contact_area(penetrationDepth, areaCalcType, tipType, tipProps, tip_val_col):

@@ -4,7 +4,7 @@ import fnmatch  # Import fnmatch module for filename matching
 import glob  # Import glob module for pathname matching
 from pathlib import Path  # Import Path class from pathlib module
 
-from lib.data_classes.pffpFile import pffpFile  # Import pffpFile class from lib.data_classes.pffpFile module
+from bluedrop.data_classes.pffpFile import pffpFile  # Import pffpFile class from bluedrop.data_classes.pffpFile module
 
 
 class Folder:
@@ -120,6 +120,6 @@ class Folder:
 
 
 if __name__ == "__main__":
-    from lib.data_classes.folder import Folder
+    from bluedrop.data_classes.folder import Folder
 
     pass

@@ -1,4 +1,4 @@
-from lib.mechanics_functions.fluid_funcs import (calc_drag_force, 
+from bluedrop.mechanics_functions.fluid_funcs import (calc_drag_force, 
                                                  calc_buoyant_force, 
                                                  calc_corrected_water_depth)
 

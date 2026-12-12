@@ -5,8 +5,8 @@ implementations.
 import numpy as np
 import pandas as pd
 
-from lib.data_classes.BinaryFile import BinaryFile
-from lib.data_classes.pffpFile import pffpFile
+from bluedrop.data_classes.BinaryFile import BinaryFile
+from bluedrop.data_classes.pffpFile import pffpFile
 
 
 def test_read_binary_integers(tmp_path):

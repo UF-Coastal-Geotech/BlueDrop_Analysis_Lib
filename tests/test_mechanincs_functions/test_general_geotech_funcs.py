@@ -1,4 +1,4 @@
-from lib.mechanics_functions.general_geotech_funcs import (calc_consolidation_coeff, 
+from bluedrop.mechanics_functions.general_geotech_funcs import (calc_consolidation_coeff, 
                                                  calc_dimensionless_velocity,
                                                  calc_cambridge_mean_eff_stress,
                                                  calc_white_failure_mean_eff_stress,
@@ -7,7 +7,7 @@ from lib.mechanics_functions.general_geotech_funcs import (calc_consolidation_co
 import numpy as np
 
 # Lib imports
-from lib.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_consolidation_coeff():
     """
