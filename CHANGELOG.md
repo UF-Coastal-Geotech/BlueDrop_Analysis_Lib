@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Detection redesign, first part (experimental, not used by the pipeline): `bluedrop.detection.phases` finds the release, impact start and impact end as boundaries between the phases of a drop (held, free fall, impact, at rest) on the raw stitched acceleration, and classifies the free fall as `air`, `water` or `air_then_water`. `tools/compare_detectors.py` compares it with the legacy windows. On 185 confirmed PRJ-2661 / Mouth_1 drops the phase windows are unchanged under a 1e-9 g perturbation and the impact start is within a few samples of the legacy one (median -7 samples), but only 113 of the 175 legacy-complete windows are completed: the velocity integrated from the release drifts on long falls and doesn't return to zero after the impact (57), and some drops have no held period before the fall (15).
 - Finishing the restructure (step 4):
   - `bluedrop.plotting`: `plot_file` (accelerometers, pore pressure and tilt with drop windows marked; `interactive=True` gives a plotly figure where hovering shows sample indices for hand picking), `plot_drop` (release to end and impact profiles), `plot_bearing` (q_dyn / q_sbc against depth). Figures are returned, never shown.
   - `bluedrop` command line: `bluedrop process` (from options or a saved config.json, `--workers`), `bluedrop review` (files that need review and why), `bluedrop calibrations <unit>`.
