@@ -5,7 +5,10 @@
 == Dynamic bearing capacity
 
 The force of soil bearing resistance is found from a force balance on the
-penetrometer. For an air drop:
+penetrometer, where self-weight is opposed by buoyancy and drag in the fluid
+and by the sediment resistance @albatal2020[Eq. 1]. Soil buoyancy and soil drag
+are neglected; for penetration depths under 20 cm, neglecting soil buoyancy
+introduces an error of about 1% @albatal2020. For an air drop:
 
 $ F_"Br" = m_p a_p + m_p g - 1/2 rho_"air" v_p^2 C_D A_f $ <eq-air>
 
@@ -14,7 +17,7 @@ For a water drop, buoyancy is also included:
 $ F_"Br" = m_p a_p + m_p g - rho_w g V_p - 1/2 rho_w v_p^2 C_D A_f $ <eq-water>
 
 The dynamic bearing capacity is the bearing force divided by the soil contact
-area $A_c$:
+area $A_c$ @albatal2020[Eq. 2] @brilli2023[Eq. 1.5]:
 
 $ q_"Dyn" = F_"Br" / A_c $
 
@@ -40,24 +43,28 @@ Implemented in #fn("calc_air_drop_dyn_bearing") and
 
 == Quasi-static bearing capacity
 
-The quasi-static bearing capacity removes strain rate effects:
+The quasi-static bearing capacity removes strain rate effects
+@jaber2023[Eq. 10]:
 
 $ q_"sbc" = q_"Dyn" / f_"SR" $
 
-where the strain rate factor $f_"SR"$ is chosen with `strainrateCorrectionType`
-($K$ is `k_factor`, $v_"ref"$ is `ref_velocity`):
+where the strain rate factor $f_"SR"$ is chosen with `strainrateCorrectionType`.
+$K$ is `k_factor`, $v_"ref"$ is `ref_velocity` (typically 2 cm/s), and $v_i$
+is the impact velocity (taken as the maximum velocity of the drop).
 
 #table(
-  columns: (auto, 1fr),
+  columns: (auto, 1fr, auto),
   stroke: none,
   table.hline(),
-  [*Type*], [*Strain rate factor*],
+  [*Type*], [*Strain rate factor*], [*Source*],
   table.hline(stroke: 0.5pt),
-  [`log`], [$f_"SR" = 1 + K log_10(v / v_"ref")$],
-  [`Brilli`], [$f_"SR" = 1 + K v_"max" log_10(v / v_"ref")$],
-  [`invHyperSin`], [$f_"SR" = 1 + K / ln(10) sinh^(-1)(v / v_"ref")$],
-  [`powerLaw`], [$f_"SR" = (v / v_"ref")^K$],
+  [`log`], [$f_"SR" = 1 + K log_10(v / v_"ref")$], [@jaber2023[Eq. 11]],
+  [`Brilli`], [$f_"SR" = 1 + 0.31 v_i log_10(v / v_"ref")$], [@brilli2023[Eq. 3.9]],
+  [`invHyperSin`], [$f_"SR" = 1 + K / ln(10) sinh^(-1)(v / v_"ref")$], [@albatal2020[Eq. 5]],
+  [`powerLaw`], [$f_"SR" = (v / v_"ref")^beta$], [@jaber2023[Eq. 12]],
   table.hline(),
 )
 
-// TODO: add source references (paper, page, and equation number) for each form.
+Typical values are $K = 0.1$ to $0.15$ and $beta = 0.035$ to $0.085$
+@jaber2023. For the `Brilli` correction, $K_"mod" = 0.31 v_i$ was calibrated for
+emerged beach environments @brilli2023.
