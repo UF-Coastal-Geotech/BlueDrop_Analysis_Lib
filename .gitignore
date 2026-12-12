@@ -24,3 +24,7 @@ foo3
 
 # Do track the ones in the example folder
 !/Examples/*.ipynb
+
+# Raw test data downloaded locally (see test_data/*/SOURCE.md)
+/test_data/
+
