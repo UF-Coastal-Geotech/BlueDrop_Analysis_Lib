@@ -48,6 +48,14 @@ checked.
   because a probe lying on its side reads 0 g vertically, like a free fall, but
   1 g on a tilt axis. Only the pressure rate is used, so a wrong pressure zero
   (common in old surveys) doesn't matter.
++ *Pressure noise.* Pressure evidence only counts when it stands out from the
+  record's own noise: how much the pressure (smoothed over 0.1 s) changes over
+  0.5 s by itself, from the quietest quarter of the record. A rate must be at
+  least 3 times the larger of that variation and its fit's standard error, a
+  rise without an impact at least 5 times the variation. On some Kiptoo channels
+  the pressure jumps by $plus.minus 40$ kPa from sample to sample; without this
+  chance rises put 692 of 11,835 files up for review and chance rates confirmed
+  bumps without a fall as drops.
 + *Decision.* A drop if the dip lasts at least 0.2 s (about 20 cm of free fall in
   air) or the pressure rose at least 4 kPa/s (falling through water; boat waves
   on a hanging probe give at most about 2 kPa/s, lowering on the rope about
@@ -105,10 +113,10 @@ checked in the signal.
   [], [*Legacy*], [*Falls*],
   table.hline(stroke: 0.5pt),
   [PRJ-2661 logged drops found], [144 / 157], [153 / 157],
-  [PRJ-2661 files for review], [103], [96],
+  [PRJ-2661 files for review], [103], [55],
   [Field logs, logged drops found], [508 / 547], [538 / 547],
   [Field logs, drops in unlogged files], [253], [78],
-  [Pea Island processed / logged], [86 / 94], [106 / 94],
+  [Pea Island processed / logged], [86 / 94], [105 / 94],
   [Mouth_1 files with exactly one drop], [8 / 8], [8 / 8],
   table.hline(),
 )

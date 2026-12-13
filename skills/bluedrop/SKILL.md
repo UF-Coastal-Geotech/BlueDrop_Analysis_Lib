@@ -128,6 +128,8 @@ Lint: `ruff check .` (pyflakes rules).
 - Candidates have a tier: drop / possible (weaker fall that stands out from the noise: impact SNR >= 100 or a quiet
   fall; processed, file to review) / rejected, plus a 0-1 score and evidence (noise_g, impact_snr, ...). Label them by
   eye with `python -m tools.label_candidates` (labels in test_data/labels/candidate_labels.csv).
+- Pressure evidence counts only above the record's own noise (pressure_change_noise): noisy channels (+-40 kPa) no
+  longer confirm bumps or flag files.
 - Detection (`bluedrop.detection.falls`, default): candidates = acceleration peaks >= 2 g, window from the phase
   model, a drop if a fall comes before it (magnitude of vertical+tilt below 0.6 g for >= 0.2 s, or pressure rising
   >= 4 kPa/s before the impact), else `rejected` (kept, no review). Evidence per candidate in the drops table

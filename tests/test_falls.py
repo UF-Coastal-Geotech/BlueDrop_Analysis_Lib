@@ -168,3 +168,17 @@ def test_weak_fall_in_noise_is_rejected():
     a = np.concatenate([held, signal((0.12, 0.65), (0.07, 0.55), (0.11, 0.65), *impact(2.5, 0.03), (2.0, 1.0))])
     (c,), _ = falls.detect(a, np.zeros(len(a)))
     assert c.tier == "rejected" and c.rejected in ("a weak fall within the noise", "no fall before the peak")
+
+
+def test_noisy_pressure_is_not_evidence():
+    """A pressure channel that is mostly noise (+-40 kPa, Kiptoo Coast Guard) neither confirms a drop nor puts the
+    file up for review with chance rises; a real rise on a quiet channel still does."""
+    rng = np.random.default_rng(5)
+    a = signal((3.0, 1.0), *impact(8.0, 0.004), (5.0, 1.0))            # a knock, no fall
+    candidates, problems = falls.detect(a, 300 + 40 * rng.standard_normal(len(a)))
+    assert not problems and all(not c.is_drop for c in candidates)
+    quiet = 300 + 0.05 * rng.standard_normal(10 * FS)
+    quiet[2 * FS:int(3.2 * FS)] += np.linspace(0, 30, int(1.2 * FS))    # a real 30 kPa rise, no impact
+    quiet[int(3.2 * FS):] += 30
+    _, problems = falls.detect(signal((10.0, 1.0)), quiet)
+    assert len(problems) == 1

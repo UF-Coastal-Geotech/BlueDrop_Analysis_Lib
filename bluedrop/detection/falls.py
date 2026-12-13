@@ -77,6 +77,11 @@ class FallDetectionConfig:
     # Pressure rises without a candidate
     pressure_fall_min_s: float = 0.25
     pressure_fall_min_rise_kpa: float = 5.0
+    # Pressure evidence only counts when it stands out from the record's noise: a rate of at least this many
+    # times the larger of its fit's standard error and the record's own rate variation, a rise of at least
+    # `pressure_rise_min_sigma` times the record's own variation of pressure changes (`pressure_change_noise`)
+    min_pressure_rate_sigma: float = 3.0
+    pressure_rise_min_sigma: float = 5.0
     # Plausibility of a processed drop (checked by the pipeline after integration)
     max_fall_s: float = 10.0
     max_impact_velocity_m_s: float = 10.0
@@ -122,18 +127,46 @@ def longest_run(mask):
     return int(lengths.max()) if len(lengths) else 0
 
 
-def pressure_rate(pressure, index, config=FallDetectionConfig()):
+def pressure_rate(pressure, index, config=FallDetectionConfig(), with_error=False):
     """
-    Rate (kPa/s) of the pressure over the `pressure_window_s` before `index`; None outside the array or where the
-    pressure isn't known (NaN, e.g. no neighbouring file).
+    Rate (kPa/s) of the pressure over the `pressure_window_s` before `index` (least squares slope); None outside the
+    array or where the pressure isn't known (NaN, e.g. no neighbouring file). With `with_error`, (rate, standard
+    error of the slope from the fit residuals), so a rate can be judged against the noise of the record.
     """
     n = _samples(config.pressure_window_s)
     if index is None or index - n < 0 or index > len(pressure):
-        return None
+        return (None, None) if with_error else None
     segment = np.asarray(pressure[index - n:index], dtype=float)
     if np.isnan(segment).any():
-        return None
-    return float(np.polyfit(np.arange(n) / SAMPLE_RATE_HZ, segment, 1)[0])
+        return (None, None) if with_error else None
+    t = np.arange(n) / SAMPLE_RATE_HZ
+    slope, intercept = np.polyfit(t, segment, 1)
+    if not with_error:
+        return float(slope)
+    residual = segment - (slope * t + intercept)
+    error = float(np.sqrt(np.sum(residual ** 2) / (n - 2) / np.sum((t - t.mean()) ** 2)))
+    return float(slope), error
+
+
+def pressure_change_noise(pressure, config=FallDetectionConfig()):
+    """
+    How much the pressure (smoothed over 0.1 s) changes over `pressure_window_s` by itself in this record (kPa):
+    the robust spread of those changes over the whole record. Measured directly, so slowly wandering noise counts
+    too (estimating it from sample to sample differences underestimated it 4x on Kiptoo Coast Guard).
+    """
+    n = _samples(config.pressure_window_s)
+    values = np.asarray(pressure, dtype=float)
+    if len(values) <= n or not np.isfinite(values).any():
+        return 0.0
+    smooth = moving_average(values, _samples(0.1))
+    change = smooth[n:] - smooth[:-n]
+    change = change[np.isfinite(change)]
+    # From the quietest quarter: for normal noise the 25th percentile of |change| is 0.319 standard deviations.
+    # Unlike the median spread this holds while up to about 3/4 of the record changes for real (long falls,
+    # lowering on the rope).
+    # Measured from zero (without an event the pressure doesn't change), not from the median, which a record half
+    # taken up by a fall pulls between the quiet and the falling changes
+    return float(np.percentile(np.abs(change), 25)) / 0.319 if len(change) else 0.0
 
 
 def moving_average(values, k):
@@ -167,12 +200,14 @@ def pressure_falls(pressure, config=FallDetectionConfig()):
     return out
 
 
-def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnitude=None, not_before=0):
+def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnitude=None, not_before=0,
+           rate_noise=0.0):
     """
     Window, evidence and decision for the candidate at `peak` (index into `accel`, which may include the
     neighbouring files; `origin` is where the candidate's file starts in it). `pressure` is aligned with `accel`.
     `magnitude` is the acceleration magnitude aligned with `accel` (default: `accel`). The release and the free
     fall are only looked for after `not_before` (index into `accel`): the end of the previous drop's impact.
+    `rate_noise` is how much the pressure rate of this record varies by itself (kPa/s, see `pressure_change_noise`).
     """
     magnitude = accel if magnitude is None else magnitude
     window, info = phases.find_window(accel, peak, config.phases, origin, not_before)
@@ -184,7 +219,7 @@ def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnit
     else:
         fall = magnitude[max(impact - _samples(config.dip_search_s), 0, not_before):impact]
     dip_s = longest_run(np.asarray(fall) < config.free_fall_below_g) / SAMPLE_RATE_HZ
-    rate = pressure_rate(pressure, impact, config)
+    rate, rate_error = pressure_rate(pressure, impact, config, with_error=True)
     # How far the magnitude fell below the level it was held at, and for how long (evidence of a weaker fall)
     fall_depth = fall_low_s = None
     if fall_s is not None and fall_s <= config.max_fall_s:
@@ -194,7 +229,10 @@ def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnit
         fall_depth = level - float(np.min(smooth)) if len(smooth) else 0.0
         fall_low_s = longest_run(smooth < level - config.possible_drop_g) / SAMPLE_RATE_HZ
     dip_ok = dip_s >= config.min_dip_s and (fall_s is None or fall_s <= config.max_dip_fall_s)
-    rate_ok = rate is not None and rate >= config.min_pressure_rate_kpa_s
+    # The rate has to stand out from the record's noise: a slope fitted through +-40 kPa of noise varies by about
+    # +-10 kPa/s by chance
+    rate_ok = rate is not None and rate >= config.min_pressure_rate_kpa_s and \
+        rate >= config.min_pressure_rate_sigma * max(rate_error, rate_noise)
     is_drop = dip_ok or rate_ok
     weak_fall = not is_drop and fall_depth is not None and fall_depth >= config.possible_drop_g and \
         fall_low_s >= config.possible_low_s and fall_s <= config.max_dip_fall_s
@@ -204,8 +242,10 @@ def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnit
          noise <= config.possible_quiet_noise_g)
     possible = weak_fall and stands_out
     evidence = {"peak_g": float(accel[peak]), "fall_s": fall_s, "dip_s": dip_s, "pressure_rate_kpa_s": rate,
+                "pressure_rate_error_kpa_s": rate_error,
                 "fall_depth_g": fall_depth, "fall_low_s": fall_low_s, "noise_g": noise, "impact_snr": impact_snr,
-                "fall_snr": fall_snr, "score": score(dip_s, rate, fall_depth, fall_low_s, fall_s, config)}
+                "fall_snr": fall_snr,
+                "score": score(dip_s, rate if rate_ok else 0.0, fall_depth, fall_low_s, fall_s, config)}
     candidate = Candidate(window=window, evidence=evidence, is_drop=is_drop, medium=info.drop_type,
                           water_entry=info.water_entry, air_fraction=info.air_fraction, possible=possible)
     if not is_drop and not possible:
@@ -300,10 +340,13 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
     before = np.where(np.asarray(accel[:origin]) >= config.min_peak_g)[0]
     barrier = int(before[-1]) + 1 if len(before) else 0
     magnitude = accel if magnitude is None else magnitude
+    file_pressure = pressure[origin:origin + num_samples]
+    change_noise = pressure_change_noise(file_pressure, config)
+    rate_noise = change_noise / config.pressure_window_s
     candidates = []
     last = None          # (index in candidates, peak, barrier it was assessed with) of the last accepted drop
     for p in peaks:
-        c = assess(accel, pressure, int(p), origin, config, magnitude, barrier)
+        c = assess(accel, pressure, int(p), origin, config, magnitude, barrier, rate_noise)
         if last is not None and c.window.release is None and c.window.impulse_start is not None and \
                 c.window.impulse_start + origin - last[1] < _samples(config.conflict_s):
             # No release only because of the previous drop, which is close. If the previous drop stopped the probe
@@ -313,7 +356,7 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
             if stopped_probe(earlier, accel, origin, config):
                 c.is_drop, c.possible, c.rejected = False, False, "a bounce or settling after the previous drop"
             else:
-                retry = assess(accel, pressure, int(p), origin, config, magnitude, last[2])
+                retry = assess(accel, pressure, int(p), origin, config, magnitude, last[2], rate_noise)
                 if retry.is_drop and retry.window.release is not None and retry.window.release + origin < last[1]:
                     earlier.is_drop, earlier.possible, earlier.rejected = False, False, \
                         "a jolt during the fall of the next drop"
@@ -325,7 +368,9 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
             barrier = max(barrier, end + origin + 1)
 
     problems = []
-    for start, end, rise in pressure_falls(pressure[origin:origin + num_samples], config):
+    for start, end, rise in pressure_falls(file_pressure, config):
+        if rise < config.pressure_rise_min_sigma * change_noise:
+            continue                                      # within the noise of this pressure record
         at_end = end >= num_samples - _samples(config.pressure_window_s)
         near = any(start <= p - origin <= end + _samples(2.0) for p in peaks)
         if at_end and not near:

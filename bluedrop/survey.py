@@ -387,6 +387,7 @@ class SurveyResult:
                        "noise_g": (d.evidence or {}).get("noise_g"), "impact_snr": (d.evidence or {}).get("impact_snr"),
                        "fall_snr": (d.evidence or {}).get("fall_snr"),
                     "pressure_rate_before_impact_kpa_s": (d.evidence or {}).get("pressure_rate_kpa_s"),
+                    "pressure_rate_error_kpa_s": (d.evidence or {}).get("pressure_rate_error_kpa_s"),
                     "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
                     "drop_type_source": d.drop_type_source,
                        "drag_coeff": self.config.drag_coeff,
