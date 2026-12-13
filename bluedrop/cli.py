@@ -47,6 +47,16 @@ def cmd_process(args):
     print(f"Results written to {args.out}")
 
 
+def cmd_process_tree(args):
+    import bluedrop as bd
+    if (args.unit is None) != (args.calibration is None):
+        sys.exit("--unit and --calibration go together")
+    summary = bd.process_tree(args.root, args.out, unit=args.unit, calibration=args.calibration,
+                              workers=args.workers, redo=args.redo, progress=lambda line: print(line, flush=True))
+    failed = summary["error"].notna().sum() if "error" in summary else 0
+    print(f"{len(summary)} folders in {os.path.join(args.out, 'summary.csv')}" + (f", {failed} failed" if failed else ""))
+
+
 def cmd_review(args):
     files = pd.read_csv(os.path.join(args.output_dir, "files.csv"))
     review = files[files["status"] == "needs_review"]
@@ -93,7 +103,8 @@ def main(argv=None):
     p.add_argument("--drop-type", default="auto", choices=["auto", "water", "air"],
                    help="Buoyancy and drag: auto uses the medium detected from each fall")
     p.add_argument("--k-factors", type=float, nargs="+", default=[0.5])
-    p.add_argument("--drag-coeff", type=float, default=None, help="Drag coefficient, default the provisional 0.38")
+    p.add_argument("--drag-coeff", type=float, default=None,
+                   help="Drag coefficient of the probe, default 0.33 (plus the rope term in water)")
     p.add_argument("--out", required=True, help="Output folder")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--quiet", action="store_true", help="No progress bar")
@@ -101,6 +112,15 @@ def main(argv=None):
                                    "new or changed files are detected")
     p.add_argument("--redetect", action="store_true", help="With --reuse: detect every file again")
     p.set_defaults(func=cmd_process)
+
+    p = sub.add_parser("process-tree", help="Process every survey folder under a directory, resumable")
+    p.add_argument("root", help="Directory searched for folders with .bin files")
+    p.add_argument("--out", required=True, help="Output directory: one results folder per survey + summary.csv")
+    p.add_argument("--unit", type=int, help="With --calibration: use this calibration for every folder")
+    p.add_argument("--calibration")
+    p.add_argument("--workers", type=int, default=1)
+    p.add_argument("--redo", action="store_true", help="Process folders already in the summary again")
+    p.set_defaults(func=cmd_process_tree)
 
     p = sub.add_parser("review", help="List the files of a processed survey that need review")
     p.add_argument("output_dir")

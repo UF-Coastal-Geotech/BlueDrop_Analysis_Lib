@@ -121,6 +121,8 @@ Lint: `ruff check .` (pyflakes rules).
   pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
 - Pore pressure is corrected for filter lag (tau = 75 ms) and Bernoulli suction (Cp = -0.4, before impact only),
   fitted with `python -m tools.fit_pressure`; per drop `drop.pressure`, drops table `max_excess_pore_pressure_kpa`.
+- Whole datasets: `bd.process_tree(root, out_dir, workers=8)` / `bluedrop process-tree ROOT --out OUT`: per folder
+  calibration (best_calibration), results saved per folder, summary.csv, resumable. Use this instead of ad hoc loops.
 - `result.save(dir)` writes detections.json; `Survey(cfg).process(reuse=dir)` reuses windows of unchanged files
   (`redetect=True` to detect again); results are identical and files without drops aren't read.
 - Candidates have a tier: drop / possible (weaker fall that stands out from the noise: impact SNR >= 100 or a quiet

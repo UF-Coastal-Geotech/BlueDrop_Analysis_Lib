@@ -46,5 +46,22 @@ processed, and the reason is recorded. After picking a drop by hand with
 `cfg.add_manual_drop(file, release, impulse_start, impulse_end)` the file can be
 reprocessed with `bd.Survey(cfg).process(files=[file])`.
 
+Processing a whole dataset (every folder with `.bin` files under a directory), one
+folder at a time with a line of progress per folder:
+
+```python
+summary = bd.process_tree("test_data/VT-14098790-Kiptoo", "outputs/kiptoo", workers=8)
+```
+
+or `bluedrop process-tree ROOT --out OUT --workers 8`. Each folder's calibration is
+identified (`bd.best_calibration`; its verdict is recorded and a calibration that
+doesn't fit is still used), the results are saved to `OUT/<folder>/` as soon as the
+folder is done, and `OUT/summary.csv` gets one row per folder: calibration and
+verdict, sensors left out, drops, possible drops, files for review, pressure
+verdict, time and any error. Running it again skips the folders already in the
+summary, so an interrupted run continues; `redo=True` (`--redo`) processes
+everything again. A folder that fails is recorded with its error (`error.txt` in its
+output folder) and the run goes on.
+
 The full function-level API reference is generated with Sphinx and hosted at
 #link("https://bluedrop-analysis-lib.readthedocs.io")[Read the Docs].
