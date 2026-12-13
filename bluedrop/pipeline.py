@@ -17,7 +17,7 @@ from bluedrop.detection.common import DropWindow
 from bluedrop.io.calibration import calibrate
 from bluedrop.io.raw import UnreadableFileError, read_raw
 from bluedrop.io.recording import counter_range
-from bluedrop.processing.pressure import DEFAULT_PRESSURE_CP, DEFAULT_PRESSURE_LAG_S, drop_pressure
+from bluedrop.processing.pressure import DEFAULT_PRESSURE_CP, DEFAULT_PRESSURE_LAG_S, drop_pressure, pressure_response
 from bluedrop.processing.integration import find_still_period, integrate_drop, integration_residual, sample_times
 from bluedrop.processing.stitch import stitch_accelerometers
 
@@ -62,6 +62,9 @@ class DropResult:
         pore pressure), which should be zero. None when the probe isn't still within 5 s in the same file.
     rejected : str or None
         Why an acceleration peak isn't considered a drop (kept so it can be checked).
+    pressure_response : float or None
+        Corrected pressure rise during the fall in water over the hydrostatic change, ~1 when the sensor follows
+        (`processing.pressure.pressure_response`).
     evidence : dict or None
         What the detector measured to decide (`detection.falls`): peak_g, fall_s, dip_s, pressure_rate_kpa_s.
     pressure : pandas.DataFrame or None
@@ -83,6 +86,7 @@ class DropResult:
     pressure: pd.DataFrame = None
     rejected: str = None
     evidence: dict = None
+    pressure_response: float = None
 
     @property
     def processed(self):
@@ -257,6 +261,11 @@ def restore_detection(result, record, context, origin):
     return list(record["problems"]), record["still_unconfirmed"], record["no_drop"]
 
 
+def _check_pressure(result, drop, min_response=None):
+    """Pressure response of a drop (judged over the whole survey by `SurveyResult`)."""
+    drop.pressure_response = pressure_response(drop)
+
+
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                  detection=falls.FallDetectionConfig(), manual_drops=(), previous=None, following=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
@@ -330,6 +339,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
             if still is not None:
                 drop.integration_residual = integration_residual(context, window, still, origin)
             drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
+            _check_pressure(result, drop)
             result.drops.append(drop)
         result.status = PROCESSED
         result.detection_source = "manual"
@@ -393,6 +403,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     for drop in result.drops:
         if drop.processed:
             drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
+            _check_pressure(result, drop)
 
     complete = all(d.processed or d.rejected for d in result.drops) and still_unconfirmed == 0
     if complete and not problems:

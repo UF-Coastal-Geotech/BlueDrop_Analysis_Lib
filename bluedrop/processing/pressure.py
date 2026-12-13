@@ -28,14 +28,20 @@ RHO_WATER = 1000.0
 
 
 def smoothed_derivative(values, window_s=0.02):
-    """Time derivative (per s) of a signal sampled at SAMPLE_RATE_HZ, smoothed with a centred moving average."""
+    """
+    Time derivative (per s) of a signal sampled at SAMPLE_RATE_HZ, smoothed with a centred moving average. The
+    window shrinks at the ends instead of padding with zeros, which would make the derivative jump there (the
+    pressure of a drop starts at its release).
+    """
     values = np.asarray(values, dtype=float)
     if len(values) < 2:
         return np.zeros(len(values))
-    # The kernel can't be longer than the signal: np.convolve(mode="same") returns the longer of the two
-    n = min(max(int(window_s * SAMPLE_RATE_HZ), 1), len(values))
-    kernel = np.ones(n) / n
-    smooth = np.convolve(values, kernel, mode="same")
+    half = max(int(window_s * SAMPLE_RATE_HZ), 1) // 2
+    csum = np.concatenate([[0.0], np.cumsum(values)])
+    i = np.arange(len(values))
+    # Centred window, narrower near the ends so it stays centred (a linear rise keeps its slope)
+    h = np.minimum(np.minimum(i, len(values) - 1 - i), half)
+    smooth = (csum[i + h + 1] - csum[i - h]) / (2 * h + 1)
     return np.gradient(smooth) * SAMPLE_RATE_HZ
 
 
@@ -51,7 +57,8 @@ def correct_pressure(pressure_kpa, velocity_m_s, impact_index, cp=DEFAULT_PRESSU
     velocity_m_s : numpy.ndarray
         Downward velocity of the probe at the same samples (NaN where unknown).
     impact_index : int
-        Position of the impact start in the arrays; the Bernoulli term is only applied before it.
+        Position of the impact start in the arrays. The Bernoulli term is only applied before it; from it on the
+        lag correction is the remaining filter error at the impact decaying with `lag_s`.
     cp : float
         Pressure coefficient at the filter (negative: the reading is below the hydrostatic pressure).
     lag_s : float
@@ -60,7 +67,18 @@ def correct_pressure(pressure_kpa, velocity_m_s, impact_index, cp=DEFAULT_PRESSU
         Water density (kg/m^3).
     """
     pressure_kpa = np.asarray(pressure_kpa, dtype=float)
-    corrected = pressure_kpa + lag_s * smoothed_derivative(pressure_kpa)
+    impact = min(max(impact_index, 0), len(pressure_kpa))
+    lag = np.zeros(len(pressure_kpa))
+    # The derivative before the impact only from samples before it, so the smoothing doesn't reach into the impact
+    lag[:impact] = lag_s * smoothed_derivative(pressure_kpa[:impact])
+    if impact < len(pressure_kpa) and lag_s > 0:
+        # After the impact the derivative would pick up the transducer's spike during the deceleration (and the
+        # pressure in the sediment isn't a fall any more). A first order filter's error at the impact decays as
+        # exp(-t / lag_s) once the true pressure stops changing, so continue with that instead.
+        at_impact = float(np.mean(lag[max(impact - 10, 0):impact])) if impact > 0 else 0.0
+        t = np.arange(len(pressure_kpa) - impact) / SAMPLE_RATE_HZ
+        lag[impact:] = at_impact * np.exp(-t / lag_s)
+    corrected = pressure_kpa + lag
     v = np.nan_to_num(np.asarray(velocity_m_s, dtype=float), nan=0.0)
     bernoulli = -0.5 * rho * v ** 2 * cp / 1e3
     bernoulli[max(impact_index, 0):] = 0.0
@@ -107,3 +125,25 @@ def drop_pressure(pressure_kpa, drop, origin=0, cp=DEFAULT_PRESSURE_CP, lag_s=DE
         excess[impact:] = corrected[impact:] - hydrostatic[impact:]
     return pd.DataFrame({"pressure_kpa": measured, "pressure_corrected_kpa": corrected,
                          "excess_pore_pressure_kpa": excess}, index=index)
+
+
+def pressure_response(drop, rho=RHO_WATER, min_fall_m=0.5):
+    """
+    Corrected pressure rise over the part of the fall in water divided by rho g times the distance fallen in
+    water: about 1 when the pressure sensor follows the fall. Much less means the filter responds slowly
+    (clogged or not saturated) or the pressure calibration doesn't fit; the pressure results of the drop then
+    can't be used. None for falls through air or less than `min_fall_m` of water.
+    """
+    if drop.pressure is None or drop.medium not in ("water", "air_then_water"):
+        return None
+    w = drop.window
+    start = drop.water_entry if drop.medium == "air_then_water" and drop.water_entry is not None else w.release
+    if start is None or not (w.release <= start < w.impulse_start):
+        return None
+    depth = -drop.release["displacement"]
+    fallen = float(depth.loc[w.impulse_start] - depth.loc[start])
+    corrected = drop.pressure["pressure_corrected_kpa"]
+    if fallen < min_fall_m or corrected.loc[start:w.impulse_start].isna().any():
+        return None
+    rise = float(corrected.loc[w.impulse_start - 20:w.impulse_start - 1].median() - corrected.loc[start:start + 19].median())
+    return rise / (rho * GRAVITY * fallen / 1e3)

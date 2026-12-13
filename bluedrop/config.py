@@ -91,6 +91,9 @@ class SurveyConfig:
     pressure_cp, pressure_lag_s : float
         Pore pressure correction while falling through water: Bernoulli pressure coefficient at the filter and
         filter response time (s). Defaults fitted on the PRJ-2661 river drops (-0.4, 0.075 s).
+    min_pressure_response : float
+        When the median pressure response of a survey's falls through water is lower, its corrected and excess
+        pore pressure are left out (`SurveyResult.check_pressure`). None turns the check off.
     max_integration_residual : float
         Drops whose integrated velocity at the first still moment after the impact is larger than this (m/s) are
         processed but their file is marked for review (integration drift).
@@ -123,6 +126,7 @@ class SurveyConfig:
     max_integration_residual: float = 0.5
     pressure_cp: float = -0.4
     pressure_lag_s: float = 0.075
+    min_pressure_response: float = 0.5
     recursive: bool = False
     files: list = field(default_factory=list)
     calibration_file: str = DEFAULT_CALIBRATION_FILE

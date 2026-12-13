@@ -122,6 +122,8 @@ Lint: `ruff check .` (pyflakes rules).
   >= 4 kPa/s before the impact), else `rejected` (kept, no review). Evidence per candidate in the drops table
   (`dip_s`, `pressure_rate_before_impact_kpa_s`). `LegacyDetectionConfig()` runs the original detector.
   Measure any detection change with `python -m tools.evaluate_detection` (field logs, Mouth_1).
+- Pressure: `pressure_response` per drop (~1 when the sensor follows the fall); surveys with median < 0.5 get no
+  corrected/excess pore pressure (`result.pressure_ok`). Bad: York July 2020, Delaware 2019, Louisiana 2014.
 - Each drop has `medium` (air / water / air_then_water) from the reading at the end of the fall; `drop_type="auto"`
   (default) uses it, air drops don't need a pressure match. `identify_calibration` scores < ~0.7 are good; NaN checks
   (never still, no impacts) are left out of the score.

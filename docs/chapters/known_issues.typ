@@ -38,3 +38,13 @@ moves by one sample (0.5 ms), because the depth origin, and therefore the
 contact area, moves. The current impact start comes from a threshold on a
 smoothed jerk and can flip by one sample with tiny changes. The detection
 redesign should find the impact start by fitting the deceleration onset.
+
+== Pressure sensor not following the falls
+
+Surveys whose median pressure response is below 0.5 have their corrected and
+excess pore pressure left out (see Processing Workflow): York River July 2020
+(slow filter), Delaware Bay 2019 and Louisiana 2014 (pressure calibration from
+another year). The cause in July 2020 (filter clogged or not saturated, or a
+changed sensor) isn't known; the field notes might say. `identify_calibration`
+only checks the accelerometers, so a pressure calibration that doesn't fit is
+only found by this check after processing.

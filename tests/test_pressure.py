@@ -39,3 +39,41 @@ def test_signal_shorter_than_smoothing_window():
     for n in (1, 2, 5, 39):
         p = np.linspace(50, 51, n)
         assert correct_pressure(p, np.full(n, 3.0), impact_index=n).shape == (n,)
+
+
+def test_derivative_has_no_edge_jump():
+    """A steady rise has the same derivative at the ends as in the middle (zero padding made it jump)."""
+    from bluedrop.processing.pressure import smoothed_derivative
+    p = 10 + 20 * np.arange(1000) / FS                 # 20 kPa/s
+    np.testing.assert_allclose(smoothed_derivative(p), 20, rtol=1e-6)
+
+
+def test_impact_spike_is_not_amplified():
+    """The lag correction stops at the impact: a 10 ms transducer spike stays a spike, the remaining filter
+    error decays with the lag time."""
+    n, impact = 4000, 2000
+    p = 10 + 20 * np.minimum(np.arange(n), impact) / FS   # rising 20 kPa/s until the impact, then constant
+    p[impact:impact + 20] += 120                          # spike during the deceleration
+    corrected = correct_pressure(p, np.zeros(n), impact_index=impact, cp=-0.4, lag_s=0.075)
+    assert np.max(np.abs(corrected[impact:] - p[impact:])) < 0.075 * 20 + 0.1
+    assert abs(corrected[-1] - p[-1]) < 0.01
+
+
+def test_survey_pressure_check():
+    import os
+    import warnings
+    import bluedrop as bd
+    mouth_1 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Mouth_1")
+    if not os.path.isdir(mouth_1):
+        return
+    cfg = bd.SurveyConfig(data_dir=mouth_1, unit=3, calibration="Sequim_2021")
+    result = bd.Survey(cfg).process()
+    assert result.pressure_ok and 0.8 < result.median_pressure_response < 1.1
+    processed = result.drops_table().query("processed")
+    assert processed["max_excess_pore_pressure_kpa"].notna().all()
+    cfg.min_pressure_response = 2.0                       # pretend the sensor didn't follow
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bad = bd.Survey(cfg).process()
+    assert bad.pressure_ok is False and any("didn't follow" in str(w.message) for w in caught)
+    assert bad.drops_table()["max_excess_pore_pressure_kpa"].isna().all()

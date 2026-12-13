@@ -183,7 +183,9 @@ class Survey:
                     if progress is not None:
                         progress(done, len(tasks), result.file)
         ordered = [results[t[0]] for t in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
-        return SurveyResult(self.config, ordered)
+        result = SurveyResult(self.config, ordered)
+        result.check_pressure()
+        return result
 
     def _stored_detections(self, reuse):
         """{file name: detection record} from `reuse`, warning about settings that differ from the current ones."""
@@ -247,6 +249,8 @@ class SurveyResult:
     def __init__(self, config, files):
         self.config = config
         self.files = files
+        self.pressure_ok = None
+        self.median_pressure_response = None
 
     def file(self, name):
         name = os.path.basename(name)
@@ -261,6 +265,33 @@ class SurveyResult:
             if d.index == index:
                 return d
         raise KeyError(f"{file} has no drop {index}")
+
+    def check_pressure(self, min_drops=5):
+        """
+        Judge the pore pressure of the survey from the median pressure response of its drops
+        (`processing.pressure.pressure_response`: corrected rise during the fall in water over the hydrostatic
+        change, ~1 when the sensor follows). Below `config.min_pressure_response` the sensor didn't follow the
+        falls (slow or clogged filter, or a pressure calibration that doesn't fit): the corrected and excess pore
+        pressure of every drop are removed and a warning is given. Sets `pressure_ok` (None with fewer than
+        `min_drops` drops to judge from) and `median_pressure_response`.
+        """
+        responses = [d.pressure_response for f in self.files for d in f.drops if d.pressure_response is not None]
+        self.median_pressure_response = float(np.median(responses)) if responses else None
+        threshold = self.config.min_pressure_response
+        if len(responses) < min_drops or threshold is None:
+            self.pressure_ok = None
+            return self.pressure_ok
+        self.pressure_ok = self.median_pressure_response >= threshold
+        if not self.pressure_ok:
+            for f in self.files:
+                for d in f.drops:
+                    if d.pressure is not None:
+                        d.pressure[["pressure_corrected_kpa", "excess_pore_pressure_kpa"]] = np.nan
+            warnings.warn(f"The pore pressure rose a median {self.median_pressure_response:.2f} of the hydrostatic "
+                          f"change during {len(responses)} falls through water (about 1 expected): the sensor didn't "
+                          f"follow the falls (slow or clogged filter, or the pressure calibration doesn't fit). "
+                          f"Corrected and excess pore pressure are left out.", stacklevel=3)
+        return self.pressure_ok
 
     def detections(self):
         """
@@ -319,6 +350,7 @@ class SurveyResult:
                                 "integration_residual_m_s": d.integration_residual})
                     if d.pressure is not None:
                         p = d.pressure.loc[w.impulse_start:w.impulse_end - 1]
+                        row["pressure_response"] = d.pressure_response
                         row["pressure_at_impact_corrected_kpa"] = d.pressure["pressure_corrected_kpa"].get(w.impulse_start)
                         excess = p["excess_pore_pressure_kpa"]
                         row["max_excess_pore_pressure_kpa"] = excess.max() if excess.notna().any() else np.nan

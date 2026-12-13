@@ -191,6 +191,48 @@ the rest is error in the hydrostatic reference itself, which comes from the
 integrated fall distance. The deep Mouth_1 falls (13 m) don't fit this model
 (negative lag), most likely because of integration drift and the rope.
 
+The lag correction stops at the impact: during the deceleration the transducer
+shows a spike of about 10 ms (likely its sensitivity to acceleration) that a
+derivative would turn into swings of hundreds of kPa, and in the sediment the
+pressure isn't a fall any more. From the impact on, the filter error at the
+impact decays as $e^(-t slash tau)$, which is what a first order filter does once
+the true pressure stops changing. The derivative is smoothed with a centred
+window that narrows at the ends of the record (an earlier version padded with
+zeros, which put the corrected pressure about 40 kPa off for the first 10 ms
+after the release).
+
+=== Is the pressure sensor following?
+
+Falling through water must raise the pressure by $rho g$ per metre. The pressure
+response of a drop is the corrected rise over the part of the fall in water
+divided by $rho g$ times the distance fallen in water (at least 0.5 m); it is
+about 1 when the sensor follows. Single drops scatter (wrong windows, shallow
+falls), so the survey is judged on the median: below 0.5
+(`SurveyConfig.min_pressure_response`) the corrected and excess pore pressure of
+every drop are left out and a warning says why. Accelerations, velocities and
+bearing capacity are not affected.
+
+#table(
+  columns: (1fr, auto),
+  stroke: none,
+  table.hline(),
+  [*Survey*], [*Median response*],
+  table.hline(stroke: 0.5pt),
+  [PRJ-2661 BD3 (2018), Mouth_1 (2021), Yakutat (2017), York River (2016, 2017)], [0.76--1.07],
+  [York River May 27--28, 2020 (BD2)], [0.96, 1.06],
+  [York River July 19--20, 2020 (BD2)], [0.34, 0.38],
+  [Delaware Bay 2019 (BD1, BD2)], [0.17--0.28],
+  [Louisiana 2014 (BD1)], [0.22--0.46],
+  table.hline(),
+)
+
+York River July 2020 is the same probe and calibration as May 2020, so its
+calibration isn't the cause: fitting a first order lag to the July falls gives
+response times of seconds instead of 75 ms (a clogged or unsaturated filter), and
+the readings at rest in the bed (220--285 kPa in about 4 m of water) can't be pore
+pressure either. Delaware Bay 2019 and Louisiana 2014 use calibrations from other
+years whose pressure factors don't fit.
+
 At the impact the correction is 7--10 kPa, about the size of the excess pore
 pressure measured during penetration (median ratio 1.2), so without it the sign
 of the excess pore pressure can be wrong and the water depth from the pressure

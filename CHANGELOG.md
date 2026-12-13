@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Pressure sensor check: `DropResult.pressure_response` (drops table `pressure_response`) is the corrected pressure rise during the fall in water over rho g times the distance fallen (~1 when the sensor follows). `SurveyResult.check_pressure` judges the survey on the median: below `SurveyConfig.min_pressure_response` (0.5) the corrected and excess pore pressure are left out and a warning is given (`result.pressure_ok`, `result.median_pressure_response`). Flags York River July 2020 (0.34, 0.38; slow filter), Delaware Bay 2019 (0.17-0.28) and Louisiana 2014 (0.22-0.46); every other survey is 0.76-1.07.
 - `tools/evaluate_detection.py`: compares detectors on every dataset with a reference; `tools/field_log_check.py` parses the Jaber (James River, Delaware Bay, York River 2020) and Bilici (Louisiana 2014, York River 2016) field logs.
 - Stored detections: `SurveyResult.save` writes `detections.json` (drop windows, rejected peaks and detection reasons of every file, with and without drops, plus file size / sample counters and the detection settings); `Survey.process(reuse=folder_or_result, redetect=False)` and `bluedrop process --reuse` reuse them for unchanged files and recompute integration, pressure, bearing and status. Files stored without a drop aren't read. York River 12 June 2017: identical results, 58 s -> 13 s. `FileResult.detection` / `detection_source` (detected, stored, manual), files table column `detection`. `process_file(stored_detection=...)`; the detection stage is `pipeline._detect`.
 - Air / water classification of every drop from the reading at the end of the fall (`DropResult.medium`: air, water, air_then_water; `water_entry`, `air_fraction`; drops table columns `medium`, `air_fraction`). `SurveyConfig.drop_type="auto"` (new default) takes buoyancy and drag from it; `set_drop_type` still overrides.
@@ -73,6 +74,7 @@
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.
 
 ### Fixed
+- Pressure correction: the derivative smoothing padded with zeros, which put the corrected pressure about 40 kPa off for the first ~10 ms of every drop (from the release); the window now narrows symmetrically at the ends. The lag correction no longer runs through the impact, where the transducer's ~10 ms spike was turned into swings of hundreds of kPa: from the impact the filter error decays exponentially with the lag time.
 - `bluedrop process --drop-type` defaulted to water after the library default became auto.
 - No-drop files kept the "N acceleration drops but M pressure drops" note, which isn't used with the fall check.
 - `identify_calibration` added a fixed 10 point penalty when the probe was never still in the sampled files, so correct calibrations looked bad (all James River folders, FRF 2015-05-28 scored about 10). A missing check is now left out of the score, and 40 files are checked instead of 12 (12 missed impacts and rest periods). On the 49 downloaded folders no pick changed; the docstring says what scores to expect.
