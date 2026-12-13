@@ -15,6 +15,8 @@ Processing a whole survey folder.
 """
 
 DETECTIONS_FILE = "detections.json"
+# Sensor checks already made in this session, by calibration and files (`Survey.check_sensors`)
+_SENSOR_CHECKS = {}
 DETECTIONS_FORMAT = 1
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import glob
@@ -29,9 +31,10 @@ import pandas as pd
 from bluedrop.config import SurveyConfig, file_key
 from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 from bluedrop.io import find_recordings, load_calibration, load_tip
+from bluedrop.io.identify import check_sensors
 from bluedrop.io.raw import UnreadableFileError
 from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_sensors, process_file, stored_no_drop
-from bluedrop.processing.stitch import stitch_accelerometers
+from bluedrop.processing.stitch import SENSOR_RANGES_G, stitch_accelerometers
 from bluedrop.processing.bearing import bearing_table, rope_length
 
 
@@ -48,6 +51,36 @@ class Survey:
         self.config = config
         self.calibration = load_calibration(config.unit, config.calibration, config.calibration_file)
         self.tip = load_tip(config.unit, config.tip_type, config.tip_date, config.tip_file)
+        # Accelerometers used for processing: the config's, minus those the sensor check leaves out
+        self.accelerometers = list(config.accelerometers)
+        self.sensor_check = None
+
+    def check_sensors(self):
+        """
+        Check the accelerometers against the calibration on the survey's files (once) and leave out of the
+        stitched acceleration the ones that don't agree with it, with a warning. The 2g sensor, the reference of
+        the checks, is never left out. Returns the check (`bluedrop.io.identify.check_sensors`).
+        """
+        if self.sensor_check is None:
+            # On the folder's files, not only the selected ones: the fit belongs to the folder and the calibration,
+            # and a check on a few files would be unreliable
+            pattern = os.path.join(self.config.data_dir, "**" if self.config.recursive else "", "*.[bB][iI][nN]")
+            files = sorted(glob.glob(pattern, recursive=self.config.recursive)) or self.files()
+            key = (self.calibration.unit, self.calibration.date, tuple(sorted(self.calibration.offsets.items())),
+                   tuple(sorted(self.calibration.scales.items())), tuple((f, os.path.getsize(f)) for f in files))
+            if key not in _SENSOR_CHECKS:
+                _SENSOR_CHECKS[key] = check_sensors(files, self.calibration)
+            self.sensor_check = _SENSOR_CHECKS[key]
+            dropped = [a for a in self.accelerometers if a in self.sensor_check["untrusted"] and a != "2g_accel"]
+            if dropped:
+                self.accelerometers = [a for a in self.accelerometers if a not in dropped]
+                warnings.warn(f"{self.config.data_dir}: {', '.join(dropped)} left out of the stitched acceleration, "
+                              f"they don't agree with calibration BD{self.config.unit} {self.config.calibration} "
+                              f"({'; '.join(self.sensor_check['off'])}). Impacts beyond the "
+                              f"{max(SENSOR_RANGES_G[a] for a in self.accelerometers):.0f} g sensor's range are clipped "
+                              f"and put the file up for review. SurveyConfig(check_sensors=False) uses every "
+                              f"configured sensor.", stacklevel=3)
+        return self.sensor_check
 
     @classmethod
     def load(cls, config_path):
@@ -78,7 +111,7 @@ class Survey:
         if path not in cache:
             try:
                 raw, sensors = load_sensors(path, self.calibration)
-                cache[path] = (raw, sensors, stitch_accelerometers(sensors, list(self.config.accelerometers)))
+                cache[path] = (raw, sensors, stitch_accelerometers(sensors, list(self.accelerometers)))
             except UnreadableFileError:
                 cache[path] = (None, None, None)
             while len(cache) > 3:
@@ -101,7 +134,7 @@ class Survey:
         context = [x[2] for x in loaded]
         context_pressure = [None if x[1] is None else x[1]["pore_pressure"].to_numpy() for x in loaded]
         raw, sensors, accel = self._load(path)
-        result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
+        result = process_file(path, self.calibration, self.accelerometers, cfg.detection,
                               manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
                               previous_pressure=context_pressure[0], following_pressure=context_pressure[1],
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
@@ -169,6 +202,8 @@ class Survey:
         -------
         SurveyResult
         """
+        if self.config.check_sensors:
+            self.check_sensors()
         tasks = self.tasks(files)
         stored = {} if reuse is None or redetect else self._stored_detections(reuse)
         tasks = [(path, prev, nxt, stored.get(os.path.basename(path))) for path, prev, nxt in tasks]
@@ -182,7 +217,9 @@ class Survey:
                     progress(i, len(tasks), os.path.basename(path))
         else:
             chunks = [tasks[i:i + chunk_size] for i in range(0, len(tasks), chunk_size)]
+            # Workers use the checked accelerometers without checking again
             config = self.config.to_dict()
+            config["accelerometers"], config["check_sensors"] = list(self.accelerometers), False
             done = 0
             with ProcessPoolExecutor(max_workers=workers) as pool:
                 futures = [pool.submit(_process_chunk, config, chunk) for chunk in chunks]
@@ -194,6 +231,7 @@ class Survey:
                         progress(done, len(tasks), result.file)
         ordered = [results[t[0]] for t in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
         result = SurveyResult(self.config, ordered)
+        result.accelerometers, result.sensor_check = list(self.accelerometers), self.sensor_check
         result.check_pressure()
         return result
 
@@ -207,7 +245,7 @@ class Survey:
                 data = json.load(f)
         if data.get("format", DETECTIONS_FORMAT) > DETECTIONS_FORMAT:
             raise ValueError(f"Detections format {data['format']} is newer than this library supports")
-        current = detection_settings(self.config)
+        current = detection_settings(self.config, self.accelerometers)
         differ = [k for k in current if k != "bluedrop_version" and data.get("settings", {}).get(k) != current[k]]
         if differ:
             warnings.warn(f"Reusing detections made with different settings ({', '.join(differ)}); "
@@ -226,11 +264,11 @@ def _process_chunk(config, tasks):
     return [survey.process_file(path, prev, nxt, record) for path, prev, nxt, record in tasks]
 
 
-def detection_settings(config):
+def detection_settings(config, accelerometers=None):
     """Settings the detection depends on, stored with the detections."""
     from bluedrop import __version__
     return {"unit": config.unit, "calibration": config.calibration, "calibration_file": config.calibration_file,
-            "accelerometers": list(config.accelerometers), "detection": config.detection_dict(),
+            "accelerometers": list(accelerometers or config.accelerometers), "detection": config.detection_dict(),
             "bluedrop_version": __version__}
 
 
@@ -259,6 +297,8 @@ class SurveyResult:
     def __init__(self, config, files):
         self.config = config
         self.files = files
+        self.accelerometers = list(config.accelerometers)      # used for processing (see Survey.check_sensors)
+        self.sensor_check = None
         self.pressure_ok = None
         self.median_pressure_response = None
 
@@ -313,7 +353,8 @@ class SurveyResult:
         for f in self.files:
             if f.detection is not None:
                 files[f.file] = f.detection
-        return {"format": DETECTIONS_FORMAT, "settings": detection_settings(self.config), "files": files}
+        return {"format": DETECTIONS_FORMAT, "settings": detection_settings(self.config, self.accelerometers),
+                "files": files}
 
     def needs_review(self):
         """Names of the files that need to be looked at by hand."""

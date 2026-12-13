@@ -65,6 +65,20 @@ tightest range that still contains the largest reading magnitude, so negative
 readings are handled too. If no sensor range contains it, every sensor is
 saturated and the sensor with the largest range is used.
 
+The 200g sensor is left out by default (`SurveyConfig.accelerometers`), since it
+often doesn't agree with the others. Before processing, the survey checks the
+remaining accelerometers against its calibration on the folder's files
+(`bluedrop.io.identify.check_sensors`, the checks of calibration identification;
+`SurveyConfig.check_sensors`, on by default): a sensor whose offset against the
+2g sensor or whose impact ratio against the 18g sensor is outside its tolerance
+is left out of the stitched record, with a warning naming it and the check. The
+2g sensor is the reference and is never left out. With the 250g left out, an
+impact beyond the 50g range is clipped there; such a drop puts the file up for
+review ("the deceleration reaches the top of the 50 g sensor's range"). The
+sensors used are in `result.accelerometers` and the check in
+`result.sensor_check`. Herschel Island (BlueDrop 1, Duck_2019) loses its 250g
+sensor this way (offset $-0.40$ g).
+
 == Time alignment of the accelerometers
 
 The 50g and 250g channels record events one sample (0.5 ms) after the 2g and 18g

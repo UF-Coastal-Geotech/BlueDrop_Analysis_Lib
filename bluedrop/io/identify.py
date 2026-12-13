@@ -103,6 +103,19 @@ def check_rows(counts, still, step=10, impact_margin_counts=200_000):
             "rest": np.flatnonzero(still)[::step], "rest_min": 2000 // step}
 
 
+def sample_counts(folder_or_files, num_files=40):
+    """Raw counts (rows x 10) of up to `num_files` full size files spread over a folder or a list of files."""
+    if isinstance(folder_or_files, str):
+        files = sorted(glob.glob(os.path.join(folder_or_files, "*.bin")))
+    else:
+        files = sorted(folder_or_files)
+    files = [f for f in files if os.path.getsize(f) >= 3_000_000]
+    if not files:
+        raise ValueError("No full size .bin files to check")
+    files = files[::max(1, len(files) // num_files)][:num_files]
+    return np.vstack([read_raw(f).counts.astype(float) for f in files])
+
+
 def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE, num_files=40):
     """
     Score every calibration against raw files.
@@ -128,15 +141,7 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
     (e.g. 0.83 g on the Zenodo beach data) without the calibration being wrong. Fewer files miss impacts and
     rest periods; 12 files gave scores up to 2.1 on folders whose calibration fits at 0.4 with 40.
     """
-    if isinstance(folder_or_files, str):
-        files = sorted(glob.glob(os.path.join(folder_or_files, "*.bin")))
-    else:
-        files = sorted(folder_or_files)
-    files = [f for f in files if os.path.getsize(f) >= 3_000_000]
-    if not files:
-        raise ValueError("No full size .bin files to check")
-    files = files[::max(1, len(files) // num_files)][:num_files]
-    counts = np.vstack([read_raw(f).counts.astype(float) for f in files])
+    counts = sample_counts(folder_or_files, num_files)
     still = rest_mask(counts)
     subsets = check_rows(counts, still)
     rows = [{"calibration": name, **score_calibration(counts, cal, still, subsets)}
@@ -206,3 +211,29 @@ def best_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE,
             raise ValueError(message)
         warnings.warn(message, stacklevel=2)
     return unit, calibration, best["verdict"], table
+
+
+# Which sensor a failing check points at. The 2g is the reference of the offset checks and the 18g of the ratio
+# checks, so they aren't judged here; the magnitude at rest involves the tilt sensors and is only reported.
+CHECK_SENSOR = {"18g-2g": "18g_accel", "50g-2g": "50g_accel", "50g/18g": "50g_accel", "250g-2g": "250g_accel",
+                "250g/18g": "250g_accel", "200g-2g": "200g_accel"}
+
+
+def check_sensors(folder_or_files, calibration, num_files=40):
+    """
+    The identification checks for one calibration (a `Calibration`) on raw files, and which accelerometers don't
+    agree with it.
+
+    Returns
+    -------
+    dict
+        checks (the values, as in `identify_calibration`), verdict, off (the checks outside `TOLERANCES`) and
+        untrusted (the accelerometers those checks point at, see `CHECK_SENSOR`).
+    """
+    counts = sample_counts(folder_or_files, num_files)
+    still = rest_mask(counts)
+    factors = {name: (calibration.offsets[name], calibration.scales[name]) for name in SENSORS.values()}
+    checks = score_calibration(counts, factors, still, check_rows(counts, still))
+    off = sensors_off(pd.Series(checks))
+    untrusted = sorted({CHECK_SENSOR[c.split()[0]] for c in off if c.split()[0] in CHECK_SENSOR})
+    return {"checks": checks, "verdict": verdict(checks["badness"]), "off": off, "untrusted": untrusted}

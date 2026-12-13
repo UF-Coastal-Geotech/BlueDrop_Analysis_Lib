@@ -19,7 +19,7 @@ from bluedrop.io.raw import UnreadableFileError, read_raw
 from bluedrop.io.recording import counter_range
 from bluedrop.processing.pressure import DEFAULT_PRESSURE_CP, DEFAULT_PRESSURE_LAG_S, drop_pressure, pressure_response
 from bluedrop.processing.integration import find_still_period, integrate_drop, integration_residual, sample_times
-from bluedrop.processing.stitch import stitch_accelerometers
+from bluedrop.processing.stitch import SENSOR_RANGES_G, stitch_accelerometers
 
 DEFAULT_ACCELEROMETERS = ("2g_accel", "18g_accel", "50g_accel", "250g_accel")
 
@@ -406,6 +406,17 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         if max_velocity is not None and abs(velocity) > max_velocity:
             result.reasons.append(f"drop {drop.index}: impact velocity {velocity:.1f} m/s is implausible")
             problems.append("implausible velocity")
+
+    # With the high range sensor left out (it didn't agree with the calibration), an impact beyond the largest
+    # remaining sensor's range is clipped there: the deceleration and bearing are too low
+    top = max(SENSOR_RANGES_G.get(a, 0) for a in accelerometers)
+    if top < max(SENSOR_RANGES_G.values()):
+        for drop in result.drops:
+            if drop.processed and np.nanmax(context[drop.window.impulse_start + origin:drop.window.impulse_end + origin]) \
+                    >= 0.97 * top:
+                result.reasons.append(f"drop {drop.index}: the deceleration reaches the top of the {top:.0f} g "
+                                      f"sensor's range and is clipped (the higher range sensors aren't used)")
+                problems.append("clipped deceleration")
 
     # Integration drift check: velocity at the first still moment after the impact should be zero
     for drop in result.drops:

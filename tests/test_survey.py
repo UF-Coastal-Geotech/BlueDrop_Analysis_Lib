@@ -101,3 +101,24 @@ def test_progress_callback_and_review_export(tmp_path):
     assert sorted(os.listdir(tmp_path / "review")) == sorted(review)
     # The data folder is never changed
     assert sorted(os.listdir(MOUTH.data_dir)) == before
+
+
+def test_sensor_check_leaves_out_a_sensor_that_does_not_fit():
+    """A 250g sensor 0.5 g off its calibration is left out with a warning; impacts beyond the 50g range are then
+    flagged as clipped."""
+    import warnings
+    import pytest
+    cfg = bd.SurveyConfig(data_dir=MOUTH.data_dir, unit=3, calibration="Sequim_2021", files=["bLog0D2F", "bLog0D30"])
+    survey = bd.Survey(cfg)
+    survey.calibration.offsets["250g_accel"] += 0.5 * survey.calibration.scales["250g_accel"]
+    with pytest.warns(UserWarning, match="250g_accel left out"):
+        result = survey.process()
+    assert result.accelerometers == ["2g_accel", "18g_accel", "50g_accel"]
+    assert any("250g-2g" in c for c in result.sensor_check["off"])
+    # Only the 2g (1.7 g range): every impact is beyond it, so it's clipped and the file goes to review
+    clipped = bd.Survey(bd.SurveyConfig(data_dir=MOUTH.data_dir, unit=3, calibration="Sequim_2021",
+                                        files=["bLog0D2F"], accelerometers=["2g_accel"]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        f = clipped.process().file("bLog0D2F")
+    assert f.status == bd.NEEDS_REVIEW and any("clipped" in r for r in f.reasons)

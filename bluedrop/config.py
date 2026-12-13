@@ -78,6 +78,9 @@ class SurveyConfig:
         fall: "air" for falls through air only, "water" for falls in water and falls released above the water.
     accelerometers : list of str
         Accelerometers used for the stitched acceleration.
+    check_sensors : bool
+        Before processing, check the accelerometers against the calibration on the survey's files
+        (`bluedrop.io.identify.check_sensors`) and leave out the ones that don't agree with it, with a warning.
     area_types : list of str
         Contact areas to calculate bearing capacity for ("mantle", "projected").
     strain_rate_correction : str
@@ -123,6 +126,7 @@ class SurveyConfig:
     tip_date: str = "April_2024"
     drop_type: str = "auto"
     accelerometers: list = field(default_factory=lambda: ["2g_accel", "18g_accel", "50g_accel", "250g_accel"])
+    check_sensors: bool = True
     area_types: list = field(default_factory=lambda: ["mantle", "projected"])
     strain_rate_correction: str = "log"
     k_factors: list = field(default_factory=lambda: [0.5])
