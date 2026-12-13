@@ -68,7 +68,8 @@ class Survey:
         context = [load_accel(p, self.calibration, cfg.accelerometers) if p else None for p in (previous, following)]
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
                               manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
-                              max_integration_residual=cfg.max_integration_residual)
+                              max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
+                              pressure_lag_s=cfg.pressure_lag_s)
         for drop in result.drops:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index)
             if not drop.processed:
@@ -225,6 +226,11 @@ class SurveyResult:
                                 "max_decel_g": np.nanmax(decel_g),
                                 "penetration_depth_m": np.nanmax(depth),
                                 "integration_residual_m_s": d.integration_residual})
+                    if d.pressure is not None:
+                        p = d.pressure.loc[w.impulse_start:w.impulse_end - 1]
+                        row["pressure_at_impact_corrected_kpa"] = d.pressure["pressure_corrected_kpa"].get(w.impulse_start)
+                        excess = p["excess_pore_pressure_kpa"]
+                        row["max_excess_pore_pressure_kpa"] = excess.max() if excess.notna().any() else np.nan
                     for area, table in d.bearing.items():
                         for col in table.columns:
                             if col.startswith(("qDyn", "qsbc")):
@@ -240,6 +246,8 @@ class SurveyResult:
         tables = [d.impulse.rename(columns={"accel": "accel_m_s2", "velocity": "velocity_m_s",
                                             "displacement": "depth_m", "Time": "time_s"})]
         tables += [t.drop(columns=[c for c in t.columns if c in tables[0].columns]) for t in d.bearing.values()]
+        if d.pressure is not None:
+            tables.append(d.pressure.reindex(d.impulse.index))
         return pd.concat(tables, axis=1)
 
     def save(self, output_dir):

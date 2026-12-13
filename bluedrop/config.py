@@ -84,6 +84,9 @@ class SurveyConfig:
         fit PROVISIONAL_DRAG_COEFF (0.38).
     rho_water, rho_air : float
         Fluid densities (kg/m^3).
+    pressure_cp, pressure_lag_s : float
+        Pore pressure correction while falling through water: Bernoulli pressure coefficient at the filter and
+        filter response time (s). Defaults fitted on the PRJ-2661 river drops (-0.4, 0.075 s).
     max_integration_residual : float
         Drops whose integrated velocity at the first still moment after the impact is larger than this (m/s) are
         processed but their file is marked for review (integration drift).
@@ -113,6 +116,8 @@ class SurveyConfig:
     rho_water: float = 1020.0
     rho_air: float = 1.293
     max_integration_residual: float = 0.5
+    pressure_cp: float = -0.4
+    pressure_lag_s: float = 0.075
     recursive: bool = False
     files: list = field(default_factory=list)
     calibration_file: str = DEFAULT_CALIBRATION_FILE

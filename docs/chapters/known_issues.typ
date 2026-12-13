@@ -14,7 +14,10 @@ fix is to calibrate each drop against its own free fall: the reading just
 before impact measures all fluid and rope forces, which can be fitted
 ($prop v^2$) and subtracted during the impact.
 
-== Pore pressure offset in air
+== Pore pressure offset in air and pressure correction on deep falls
+
+The pressure correction (see Processing Workflow) doesn't fit the 13 m Mouth_1
+falls.
 
 The pore pressure reads about 6--12 kPa while the probe is still in air, and
 the offset drifts during a survey. Water depth or excess pore pressure taken

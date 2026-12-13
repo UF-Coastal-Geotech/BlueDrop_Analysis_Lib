@@ -146,6 +146,46 @@ velocity from integrating the impact alone backwards from rest agrees with the
 one from the release to 0.1--0.3 m/s, but the end of the impact isn't
 necessarily at rest because the accelerometers oscillate there.
 
+== Pore pressure correction
+
+While the probe falls through water the pore pressure sensor behind the cone
+reads less than the hydrostatic pressure, for two reasons:
+
+- *Bernoulli.* The water speeds up around the base of the cone, which lowers the
+  pressure at the filter by $1/2 rho v^2 C_p$ with $C_p < 0$. Mumtaz (2018)
+  computed $C_p = -0.5$ at 6 m/s with CFD and found that it under-corrects
+  slower drops.
+- *Filter lag.* The porous filter responds to pressure changes with a delay
+  $tau$, so while the pressure rises at $rho g v$ the reading trails by about
+  $rho g v tau$.
+
+Fitting both to the falls through water of 98 river drops (PRJ-2661, the
+hydrostatic pressure taken from the pressure before the release plus $rho g s$
+with $s$ the integrated fall distance, `tools/fit_pressure.py`) gives
+$C_p = -0.39$ (interquartile range $-0.54$ to $-0.26$) and $tau = 77$ ms (56 to
+122 ms), with $R^2$ 0.93--0.98. Without the lag term the fitted $C_p$ depends on
+the speed ($-1.17$ at 1.5 m/s, $-0.62$ at 6 m/s), which explains why a single
+$C_p$ under-corrects slow drops. The corrected pressure is
+
+$ p = p_"measured" + tau (dif p_"measured")/(dif t) - 1/2 rho v^2 C_p $
+
+with $C_p = -0.4$ and $tau = 0.075$ s by default (`SurveyConfig.pressure_cp`,
+`pressure_lag_s`); the Bernoulli term is only applied before the impact, the lag
+term throughout. On the river drops it lowers the difference from the
+hydrostatic pressure during the fall from 6--8 kPa to 2.4--5.7 kPa (RMS); part of
+the rest is error in the hydrostatic reference itself, which comes from the
+integrated fall distance. The deep Mouth_1 falls (13 m) don't fit this model
+(negative lag), most likely because of integration drift and the rope.
+
+At the impact the correction is 7--10 kPa, about the size of the excess pore
+pressure measured during penetration (median ratio 1.2), so without it the sign
+of the excess pore pressure can be wrong and the water depth from the pressure
+is 0.75--1 m too shallow. It doesn't change the bearing capacity, which only uses
+the accelerometers. Each processed drop has the measured and corrected pressure
+and the excess pore pressure (corrected pressure minus the hydrostatic pressure at
+the impact start plus $rho g z$) in its profile; the drops table has the corrected
+pressure at the impact and the maximum excess pore pressure.
+
 == Reprocessing
 
 Every result folder holds the `config.json` it was produced with, so after a

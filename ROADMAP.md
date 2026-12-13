@@ -10,8 +10,10 @@ Open work, collected from the former `TODO/` lists and the 0.2 restructure. Done
 - Drop / not a drop classifier with review thresholds, validated on held out surveys.
 
 ## Physics
-- Pore pressure: remove the in air zero offset; Bernoulli (dynamic pressure) correction (Mumtaz's scripts use a
-  pressure coefficient fc = 0.5); velocity from the pressure as a check.
+- Pore pressure: remove the in air zero offset (water depth from the pressure); check the pressure correction on more
+  sites and on deep falls (Mouth_1 doesn't fit); velocity from the corrected pressure as a check.
+- Pore pressure dissipation after the impact: square root of time method (Mumtaz and Stark 2020) for t50 and the
+  coefficient of consolidation, which the White et al. framework needs.
 - Rope: drag and buoyancy as a function of the paid out length; rope types and friction factors (they vary per
   drop, so a per drop calibration against the free fall may work better).
 - Drag coefficients for the parabola and blunt tips (the provisional 0.38 is for the cone).
