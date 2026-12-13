@@ -33,6 +33,15 @@ class LegacyDetectionConfig:
     # A peak without a pressure drop is still a drop when its fall was in air (no water column, so no pressure
     # signal) for at least this long (s)
     air_drop_min_fall_s: float = 0.1
+    # A peak without a matching pressure drop is still a drop when the pressure rose at least this fast (kPa/s)
+    # over the `fall_pressure_window_s` before its impact: the probe was moving down through water (about
+    # 10 kPa/s per m/s). Boat waves on a hanging probe give at most ~2 kPa/s, lowering on the rope ~3 kPa/s.
+    # None turns it off.
+    fall_pressure_rate_kpa_s: float = 4.0
+    fall_pressure_window_s: float = 0.5
+    # A pressure rise without an acceleration peak puts the file up for review when it's at least this large
+    # (kPa, ~0.1 m per kPa); smaller rises are the rope being let out by hand
+    fall_pressure_min_rise_kpa: float = 5.0
     # Pore pressure above this (kPa) turns on the pressure check
     pressure_check_min_kpa: float = 0.5
     # Peak acceleration threshold: a fraction of the file's max acceleration, at least `min_peak_g`
@@ -47,6 +56,9 @@ class LegacyDetectionConfig:
     # Pressure derivative peaks
     pressure_window: int = 2500
     pressure_deriv_scale: float = 12.0
+    # Fixed threshold on the smoothed pressure derivative (kPa/s) instead of `pressure_deriv_scale` times the file's
+    # maximum pressure. None keeps the original relative threshold.
+    pressure_rate_min_kpa_s: float = None
     pressure_peak_separation_min: float = 0.08
     pressure_match_min: float = 0.02
     # Impulse end and start
@@ -84,7 +96,10 @@ def pressure_drop_times(pressure, time_min, config):
     smoothed_pressure = moving_average(pressure, config.pressure_window)
     smoothed_time = moving_average(time_min, config.pressure_window)
     deriv = np.gradient(smoothed_pressure, smoothed_time)
-    min_height = np.max(smoothed_pressure) * config.pressure_deriv_scale
+    if config.pressure_rate_min_kpa_s is not None:
+        min_height = config.pressure_rate_min_kpa_s * 60          # the derivative is per minute
+    else:
+        min_height = np.max(smoothed_pressure) * config.pressure_deriv_scale
     peaks = find_peaks_separated(deriv, min_height, config.pressure_peak_separation_min)
     return smoothed_time[peaks]
 
@@ -200,3 +215,34 @@ def find_window(accel, peak, config=LegacyDetectionConfig(), origin=0):
             # The original code stopped at the first failure
             break
     return window
+
+
+def pressure_rate_before(pressure, index, config=LegacyDetectionConfig()):
+    """
+    Rate (kPa/s) of the pressure over the `fall_pressure_window_s` before sample `index` (least squares slope),
+    None when the window isn't inside the array.
+    """
+    n = int(config.fall_pressure_window_s * SAMPLE_RATE_HZ)
+    if index is None or index - n < 0 or index > len(pressure):
+        return None
+    segment = np.asarray(pressure[index - n:index], dtype=float)
+    t = np.arange(n) / SAMPLE_RATE_HZ
+    return float(np.polyfit(t, segment, 1)[0])
+
+
+def pressure_falls(pressure, config=LegacyDetectionConfig(), min_duration_s=0.25):
+    """
+    Stretches where the pressure rose at least `fall_pressure_rate_kpa_s` (rate over `fall_pressure_window_s`,
+    pressure smoothed over 0.1 s) for at least `min_duration_s`: the probe moving down through water. Returns a
+    list of (start, end) sample indices; `end` is about the impact.
+    """
+    n = int(config.fall_pressure_window_s * SAMPLE_RATE_HZ)
+    if len(pressure) <= n:
+        return []
+    smooth = moving_average(np.asarray(pressure, dtype=float), int(0.1 * SAMPLE_RATE_HZ))
+    rate = np.full(len(smooth), -np.inf)
+    rate[n:] = (smooth[n:] - smooth[:-n]) / config.fall_pressure_window_s
+    rising = rate >= config.fall_pressure_rate_kpa_s
+    edges = np.diff(np.concatenate([[0], rising.astype(int), [0]]))
+    starts, ends = np.where(edges == 1)[0], np.where(edges == -1)[0]
+    return [(int(a) - n, int(b)) for a, b in zip(starts, ends) if b - a >= min_duration_s * SAMPLE_RATE_HZ]

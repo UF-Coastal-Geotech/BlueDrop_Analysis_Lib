@@ -106,6 +106,25 @@ baseline. Its tolerances are in the original units (minutes, g, kPa).
   the pressure smoothed over 2,500 samples is searched for peaks above 12 times
   the maximum smoothed pressure, at least 4.8 s apart. An acceleration peak is
   confirmed by a pressure peak within 1.2 s.
++ *Falls through water.* A peak without a pressure match is a drop when the
+  pressure rose at least 4 kPa/s over the 0.5 s before its impact: the probe was
+  moving down through water (about 10 kPa/s per m/s). Long falls need this: on
+  a steady 5 s fall the peak of the pressure derivative can be seconds before
+  the impact (York River 2017, falls of 20--26 m). Boat waves on a hanging probe
+  give at most about 2 kPa/s, lowering on the rope about 3 kPa/s.
++ *Rejected peaks.* A peak with neither a fall through air nor a pressure rise
+  before it is not a drop: knocks against the boat or deck after retrieval,
+  the probe laid on its side (axial reading 0 g). It is kept in the drops table
+  with `rejected` set and noted in the file's reasons, but doesn't put the file
+  up for review.
++ *Missed drops.* Instead of comparing the number of acceleration peaks with the
+  number of pressure derivative peaks (whose threshold, 12 times the file's
+  maximum pressure per minute, is negative near the surface and too high at
+  depth), the file is put up for review when the pressure rose at least 4 kPa/s
+  for 0.25 s by at least 5 kPa without an acceleration peak at its end, or is
+  still rising at the end of the file without an impact at the start of the
+  next. `LegacyDetectionConfig(fall_pressure_rate_kpa_s=None)` restores the
+  original rules.
 + *Air drops.* A peak without a pressure match is still a drop when the probe
   fell through air for at least 0.1 s (see Air or water below): out of the
   water there is no pressure signal to match. When every drop of a file fell
@@ -118,6 +137,14 @@ baseline. Its tolerances are in the original units (minutes, g, kPa).
   acceleration, searched up to 0.3 s before the peak.
 + *Release.* The last sample between 0.95 and 1.15 g before the free fall
   closest to the peak (a dip of the reading below 0.4 g).
+
+On the PRJ-2661 surveys with field logs this finds 149 of 157 logged drops
+(147 before) and lowers the files for review from 126 to 75; on the York River
+surveys of June 2017 the plausible processed drops go from 13 to 63 and 15 to 38
+and the files for review from 121 to 41 and 77 to 31. One logged drop is
+rejected: Guadalupe bLog032B (station GR23, logged "around there"), a single
+10.6 g spike with the probe on its side and flat pressure, no drop in the
+neighbouring files.
 
 == Air or water
 

@@ -78,9 +78,11 @@ def expected_drops(survey):
     return counts
 
 
-def run_survey(survey, workers=1):
+def run_survey(survey, workers=1, detection=None):
     cfg = bd.SurveyConfig(data_dir=survey.folder, unit=survey.pffp_id, calibration=survey.calibration_date,
                           name=survey.name)
+    if detection is not None:
+        cfg.detection = detection
     result = bd.Survey(cfg).process(workers=workers)
     expected = expected_drops(survey)
 

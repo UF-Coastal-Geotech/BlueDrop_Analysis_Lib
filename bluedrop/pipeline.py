@@ -56,6 +56,8 @@ class DropResult:
     integration_residual : float or None
         Velocity (m/s) integrated from the release to the first still moment after the impact (quiet 1 g and flat
         pore pressure), which should be zero. None when the probe isn't still within 5 s in the same file.
+    rejected : str or None
+        Why an acceleration peak isn't considered a drop (kept so it can be checked).
     pressure : pandas.DataFrame or None
         Measured and corrected pore pressure and excess pore pressure from release to impact end (see
         `bluedrop.processing.pressure.drop_pressure`).
@@ -73,6 +75,7 @@ class DropResult:
     bearing: dict = field(default_factory=dict)
     integration_residual: float = None
     pressure: pd.DataFrame = None
+    rejected: str = None
 
     @property
     def processed(self):
@@ -230,7 +233,12 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
 
     # Unconfirmed peaks are listed as candidate drops so a reviewer can see where they are, but they aren't
     # processed automatically
-    # A peak without a pressure drop is accepted when the probe fell through air, where there's no pressure signal
+    pressure = sensors["pore_pressure"].to_numpy()
+    # A peak without a matching pressure drop is still a drop when the probe fell through air (no pressure signal)
+    # or the pressure rose before its impact (long falls, where the pressure derivative peak can be seconds before
+    # the impact). With the fall check on, a peak with neither isn't a drop (knocks on deck, the probe laid down,
+    # lowering on the rope): it's kept as a rejected candidate and doesn't put the file up for review.
+    fall_check = detection.fall_pressure_rate_kpa_s is not None
     candidates = sorted([(int(p), True) for p in peaks] + [(int(p), False) for p in unconfirmed])
     still_unconfirmed = 0
     for i, (peak, confirmed) in enumerate(candidates, start=1):
@@ -238,25 +246,51 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         drop = DropResult(file=name, index=i, window=window)
         set_medium(drop, context, origin)
         air_fall_s = (window.impulse_start - window.release) / SAMPLE_RATE_HZ if drop.medium == "air" else 0
+        if not confirmed and fall_check:
+            impact = window.impulse_start if window.impulse_start is not None else peak
+            rate = legacy.pressure_rate_before(pressure, impact, detection)
+            confirmed = rate is not None and rate >= detection.fall_pressure_rate_kpa_s
         if not confirmed and air_fall_s < detection.air_drop_min_fall_s:
-            window.problems.insert(0, "no matching pressure drop")
-            still_unconfirmed += 1
+            if fall_check:
+                drop.rejected = "no fall through air or water before the peak"
+                window.problems.insert(0, f"not a drop: {drop.rejected}")
+            else:
+                window.problems.insert(0, "no matching pressure drop")
+                still_unconfirmed += 1
         result.drops.append(drop)
-    # Pressure checks only mean something for drops in water: drop them when every unconfirmed peak was an air
-    # drop, and the drop count comparison when every drop was in air
+
+    # Pressure checks only mean something for drops in water: drop them when every unconfirmed peak was resolved,
+    # and the drop count comparison when every drop was in air
     dropped = []
     if unconfirmed.size and not still_unconfirmed:
         dropped.append("without a pressure drop")
-    if result.drops and all(d.medium == "air" for d in result.drops):
+    if fall_check or (result.drops and all(d.medium == "air" for d in result.drops)):
         dropped.append("pressure drops")
     for text in dropped:
         result.reasons[:] = [r for r in result.reasons if text not in r]
         problems[:] = [p for p in problems if text not in p]
+    if fall_check:
+        # Instead of comparing counts of pressure derivative peaks, look for falls through water (pressure rising)
+        # that don't end in an acceleration peak: a drop the acceleration missed
+        peaks_all = np.array([c[0] for c in candidates], dtype=int)
+        for start, end in legacy.pressure_falls(pressure, detection):
+            near = (peaks_all >= start) & (peaks_all <= end + 2 * SAMPLE_RATE_HZ)
+            rise = np.median(pressure[max(end - 100, 0):end + 1]) - np.median(pressure[max(start, 0):start + 100])
+            at_end = end >= len(pressure) - int(detection.fall_pressure_window_s * SAMPLE_RATE_HZ)
+            if at_end:
+                # Still falling when the file ends: fine if the next file has an impact right at its start
+                following = context[origin + len(accel):origin + len(accel) + 2 * SAMPLE_RATE_HZ]
+                near = near | (len(following) > 0 and np.max(following) >= detection.min_peak_g)
+            if not near.any() and (rise >= detection.fall_pressure_min_rise_kpa or at_end):
+                where = "at the end of the file" if at_end else f"at {start / SAMPLE_RATE_HZ:.1f}-{end / SAMPLE_RATE_HZ:.1f} s"
+                message = f"pressure rose {rise:.0f} kPa {where} without an acceleration peak"
+                problems.append(message)
+                result.reasons.append(message)
 
     # Drops with a complete window are processed even when the file needs review, so only the uncertain parts
     # have to be looked at again
     for drop in result.drops:
-        if "no matching pressure drop" in drop.window.problems:
+        if "no matching pressure drop" in drop.window.problems or drop.rejected:
             continue
         if drop.window.complete:
             drop.release, drop.impulse = integrate_drop(context, drop.window, origin)
@@ -280,6 +314,14 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         if drop.processed:
             drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
 
-    complete = all(d.processed for d in result.drops) and still_unconfirmed == 0
-    result.status = PROCESSED if complete and not problems else NEEDS_REVIEW
+    complete = all(d.processed or d.rejected for d in result.drops) and still_unconfirmed == 0
+    if complete and not problems:
+        # Only rejected candidates: no drop
+        result.status = PROCESSED if any(d.processed for d in result.drops) else NO_DROP
+    else:
+        result.status = NEEDS_REVIEW
+    rejected = [d for d in result.drops if d.rejected]
+    if rejected:
+        result.reasons.append(f"{len(rejected)} acceleration peak(s) rejected: no fall through air or water before "
+                              f"them ({', '.join(f'{accel[d.window.peak]:.1f} g' for d in rejected)})")
     return result
