@@ -62,7 +62,7 @@ def test_calibration_verdict_and_sensors_off(monkeypatch):
     assert [identify.verdict(b) for b in (0.4, 1.7, 11)] == ["fits", "check", "no fit"]
     row = pd.Series({"18g-2g": 0.01, "50g-2g": -0.02, "250g-2g": -0.4, "200g-2g": 1.14, "50g/18g": 1.0,
                      "250g/18g": float("nan"), "g_at_rest": 1.05})
-    assert identify.sensors_off(row) == ["250g-2g -0.40", "200g-2g +1.14"]
+    assert identify.sensors_off(row) == ["200g-2g +1.14", "250g-2g -0.40"]
     # Best calibration only partly fits: a warning, or an error with strict
     table = pd.DataFrame([{**row, "badness": 1.7, "verdict": "check", "sensors_off": "250g-2g -0.40"}],
                          index=pd.Index(["BD1 Duck_2019"], name="calibration"))
