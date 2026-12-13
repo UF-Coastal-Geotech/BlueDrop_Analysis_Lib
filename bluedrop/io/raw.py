@@ -66,18 +66,26 @@ def decode_integers(raw_bytes, size_byte=BYTES_PER_VALUE, byte_order="big", sign
     Decode a uint8 array of fixed size integers into an int64 array. Trailing bytes that don't make up a full
     integer are ignored.
     """
+    if byte_order not in ("big", "little"):
+        raise ValueError("byte_order must be 'big' or 'little'")
     num_values = raw_bytes.size // size_byte
-    chunks = raw_bytes[:num_values * size_byte].reshape(num_values, size_byte).astype(np.int64)
-
+    chunks = np.asarray(raw_bytes[:num_values * size_byte], dtype=np.uint8).reshape(num_values, size_byte)
     if byte_order == "little":
         chunks = chunks[:, ::-1]
-    elif byte_order != "big":
-        raise ValueError("byte_order must be 'big' or 'little'")
+
+    if size_byte <= 4:
+        # Fast path: put the bytes, most significant first, at the top of a big endian 32 bit word and shift
+        # them down. The arithmetic shift of the signed view does the two's complement sign extension.
+        words = np.zeros((num_values, 4), dtype=np.uint8)
+        words[:, :size_byte] = chunks
+        shift = 8 * (4 - size_byte)
+        values = (words.view(">i4" if signed else ">u4")[:, 0] >> shift) if shift else words.view(">i4" if signed else ">u4")[:, 0]
+        return values.astype(np.int64)
 
     # Combine the bytes, most significant first
+    chunks = chunks.astype(np.int64)
     shifts = 8 * np.arange(size_byte - 1, -1, -1, dtype=np.int64)
     values = (chunks << shifts).sum(axis=1)
-
     if signed:
         # Two's complement: values with the top bit set are negative
         sign_bit = np.int64(1) << (8 * size_byte - 1)

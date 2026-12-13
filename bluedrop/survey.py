@@ -30,7 +30,9 @@ import pandas as pd
 from bluedrop.config import SurveyConfig, file_key
 from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 from bluedrop.io import find_recordings, load_calibration, load_tip
-from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_accel, load_sensors, process_file, stored_no_drop
+from bluedrop.io.raw import UnreadableFileError
+from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_sensors, process_file, stored_no_drop
+from bluedrop.processing.stitch import stitch_accelerometers
 from bluedrop.processing.bearing import bearing_table
 
 
@@ -67,6 +69,23 @@ class Survey:
         """The survey's files grouped into recordings (runs of files written back to back)."""
         return find_recordings(self.files())
 
+    def _load(self, path):
+        """
+        (RawFile, sensors, stitched acceleration) of a file, (None, None, None) if it can't be read. The last few
+        files are kept: files are processed in recording order, so each one is also the next file's previous
+        file and the previous file's next file, and is decoded once instead of three times.
+        """
+        cache = self.__dict__.setdefault("_cache", {})
+        if path not in cache:
+            try:
+                raw, sensors = load_sensors(path, self.calibration)
+                cache[path] = (raw, sensors, stitch_accelerometers(sensors, list(self.config.accelerometers)))
+            except UnreadableFileError:
+                cache[path] = (None, None, None)
+            while len(cache) > 3:
+                cache.pop(next(iter(cache)))
+        return cache[path]
+
     def process_file(self, path, previous=None, following=None, stored_detection=None):
         """
         Process one file, including the bearing capacity of each processed drop. `previous` and `following`
@@ -79,11 +98,13 @@ class Survey:
             result = stored_no_drop(path, stored_detection)
             if result is not None:
                 return result
-        context = [load_accel(p, self.calibration, cfg.accelerometers) if p else None for p in (previous, following)]
+        context = [self._load(p)[2] if p else None for p in (previous, following)]
+        raw, sensors, accel = self._load(path)
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
                               manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
-                              pressure_lag_s=cfg.pressure_lag_s, stored_detection=stored_detection)
+                              pressure_lag_s=cfg.pressure_lag_s, stored_detection=stored_detection,
+                              loaded=None if raw is None else (raw, sensors, accel))
         for drop in result.drops:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index, drop.medium)
             if not drop.processed:

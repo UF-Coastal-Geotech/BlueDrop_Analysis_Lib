@@ -287,7 +287,7 @@ def restore_detection(result, record, context, origin):
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                  detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
-                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None):
+                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None, loaded=None):
     """
     Read, calibrate, detect and integrate every drop in one file.
 
@@ -308,6 +308,9 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         Drops whose integration residual (m/s) is larger are processed but the file is marked for review.
     pressure_cp, pressure_lag_s : float, optional
         Pore pressure correction (Bernoulli pressure coefficient and filter lag, see `processing.pressure`).
+    loaded : tuple, optional
+        (RawFile, sensors, stitched acceleration) of this file, when the caller already read it. The acceleration
+        must have been stitched from `accelerometers`.
     stored_detection : dict, optional
         Detection record of this file from an earlier run (`FileResult.detection`): its windows are used instead
         of detecting again; integration, pressure and status are recomputed.
@@ -318,7 +321,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     """
     name = path.replace("\\", "/").rsplit("/", 1)[-1]
     try:
-        raw, sensors = load_sensors(path, calibration)
+        raw, sensors = loaded[:2] if loaded is not None else load_sensors(path, calibration)
     except UnreadableFileError as err:
         return FileResult(file=name, path=path, status=UNREADABLE, reasons=[str(err)])
 
@@ -326,7 +329,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     if raw.trailing_bytes:
         result.reasons.append(f"{raw.trailing_bytes} bytes of an incomplete last row ignored")
 
-    accel = stitch_accelerometers(sensors, list(accelerometers))
+    accel = loaded[2] if loaded is not None else stitch_accelerometers(sensors, list(accelerometers))
     result.accel = accel
     result.num_samples = raw.num_rows
     result.max_accel_g = float(np.nanmax(accel))

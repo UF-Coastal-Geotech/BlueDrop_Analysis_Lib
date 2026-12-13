@@ -96,7 +96,7 @@ def test_stored_file_without_drops_is_not_read(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("file was read")
     monkeypatch.setattr(bluedrop.survey, "process_file", fail)
-    monkeypatch.setattr(bluedrop.survey, "load_accel", fail)
+    monkeypatch.setattr(bluedrop.survey, "load_sensors", fail)
     with pytest.warns(UserWarning):
         result = bd.Survey(config(str(data_dir))).process(files=[name], reuse=str(tmp_path / "detections.json"))
     f = result.file(name)
