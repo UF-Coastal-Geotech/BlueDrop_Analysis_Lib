@@ -42,6 +42,21 @@ class LegacyDetectionConfig:
     # A pressure rise without an acceleration peak puts the file up for review when it's at least this large
     # (kPa, ~0.1 m per kPa); smaller rises are the rope being let out by hand
     fall_pressure_min_rise_kpa: float = 5.0
+    # Fall seen in the acceleration: the reading below `free_fall_below_g` for at least `free_fall_min_s` in the
+    # `free_fall_search_s` before the impact (free fall reads ~0 g in air, ~0.35-0.6 g at the start of a fall in
+    # water). Doesn't depend on the pressure zero, which is often off for old surveys.
+    free_fall_below_g: float = 0.6
+    free_fall_min_s: float = 0.2
+    free_fall_search_s: float = 3.0
+    # Plausibility of a processed drop: a longer fall or faster impact means the release wasn't found (the probe
+    # hung or was lowered on the rope before the impact). Falls of 20-26 m take about 6 s; the BlueDrop's
+    # terminal velocity in water is about 6-7 m/s.
+    max_fall_s: float = 10.0
+    max_impact_velocity_m_s: float = 10.0
+    # A release at the impact (fall ~0 s, velocity ~0 with a 60-300 g impact) or a "fall" that ends almost at
+    # rest (probe lowered on the rope) is just as wrong
+    min_fall_s: float = 0.05
+    min_impact_velocity_m_s: float = 0.3
     # Pore pressure above this (kPa) turns on the pressure check
     pressure_check_min_kpa: float = 0.5
     # Peak acceleration threshold: a fraction of the file's max acceleration, at least `min_peak_g`
@@ -143,6 +158,11 @@ def find_drop_peaks(accel, pressure, config=LegacyDetectionConfig()):
             problems.append(f"{len(unconfirmed)} acceleration peak(s) without a pressure drop ({g})")
         if len(peaks) != len(pressure_times):
             problems.append(f"{len(peaks)} acceleration drops but {len(pressure_times)} pressure drops")
+    elif config.fall_pressure_rate_kpa_s is not None:
+        # No usable pressure: every peak above the impact threshold is a candidate that needs evidence of a fall
+        # (see `process_file`) instead of being taken as a drop
+        unconfirmed = list(find_peaks_separated(accel, config.min_peak_g, config.peak_separation_no_pressure_min))
+        peaks = np.array([], dtype=int)
     else:
         peaks = find_peaks_separated(accel, config.peak_height_no_pressure_g, config.peak_separation_no_pressure_min)
     return peaks, problems, np.array(unconfirmed, dtype=int)
@@ -214,6 +234,11 @@ def find_window(accel, peak, config=LegacyDetectionConfig(), origin=0):
             window.problems.append(err.criteria)
             # The original code stopped at the first failure
             break
+    if window.complete and window.release >= window.impulse_start:
+        # The release search can land after the impact start (a dip during the impact); integrating such a window
+        # gives nonsense, so treat the release as not found
+        window.release = None
+        window.problems.append("release point (after the impact start)")
     return window
 
 
@@ -246,3 +271,17 @@ def pressure_falls(pressure, config=LegacyDetectionConfig(), min_duration_s=0.25
     edges = np.diff(np.concatenate([[0], rising.astype(int), [0]]))
     starts, ends = np.where(edges == 1)[0], np.where(edges == -1)[0]
     return [(int(a) - n, int(b)) for a, b in zip(starts, ends) if b - a >= min_duration_s * SAMPLE_RATE_HZ]
+
+
+def free_fall_before(accel, index, config=LegacyDetectionConfig()):
+    """
+    True if the reading was below `free_fall_below_g` for at least `free_fall_min_s` (contiguous) in the
+    `free_fall_search_s` before sample `index`.
+    """
+    if index is None:
+        return False
+    segment = np.asarray(accel[max(index - int(config.free_fall_search_s * SAMPLE_RATE_HZ), 0):index])
+    low = np.concatenate([[0], (segment < config.free_fall_below_g).astype(int), [0]])
+    edges = np.diff(low)
+    lengths = np.where(edges == -1)[0] - np.where(edges == 1)[0]
+    return bool(len(lengths)) and lengths.max() >= config.free_fall_min_s * SAMPLE_RATE_HZ

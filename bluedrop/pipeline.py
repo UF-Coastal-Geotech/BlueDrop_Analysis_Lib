@@ -198,10 +198,11 @@ def _detect(result, accel, context, origin, pressure, detection):
         if not confirmed and fall_check:
             impact = window.impulse_start if window.impulse_start is not None else peak
             rate = legacy.pressure_rate_before(pressure, impact, detection)
-            confirmed = rate is not None and rate >= detection.fall_pressure_rate_kpa_s
+            confirmed = (rate is not None and rate >= detection.fall_pressure_rate_kpa_s) or \
+                legacy.free_fall_before(context, impact + origin, detection)
         if not confirmed and air_fall_s < detection.air_drop_min_fall_s:
             if fall_check:
-                drop.rejected = "no fall through air or water before the peak"
+                drop.rejected = "no fall before the peak"
                 window.problems.insert(0, f"not a drop: {drop.rejected}")
             else:
                 window.problems.insert(0, "no matching pressure drop")
@@ -384,6 +385,19 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         else:
             result.reasons.extend(f"drop {drop.index}: {p} not found" for p in drop.window.problems)
 
+    # Plausibility: a fall that's too long or an impact that's too fast means the release is wrong
+    for drop in result.drops:
+        if not drop.processed:
+            continue
+        fall_s = (drop.window.impulse_start - drop.window.release) / SAMPLE_RATE_HZ
+        velocity = float(drop.impulse["velocity"].iloc[0])
+        if not detection.min_fall_s <= fall_s <= detection.max_fall_s:
+            result.reasons.append(f"drop {drop.index}: fall of {fall_s:.2f} s (release probably not found)")
+            problems.append("implausible fall")
+        if not detection.min_impact_velocity_m_s <= velocity <= detection.max_impact_velocity_m_s:
+            result.reasons.append(f"drop {drop.index}: impact velocity {velocity:.2f} m/s is implausible")
+            problems.append("implausible velocity")
+
     # Integration drift check: velocity at the first still moment after the impact should be zero
     pressure = sensors["pore_pressure"].to_numpy()
     for drop in result.drops:
@@ -409,6 +423,6 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         result.status = NEEDS_REVIEW
     rejected = [d for d in result.drops if d.rejected]
     if rejected:
-        result.reasons.append(f"{len(rejected)} acceleration peak(s) rejected: no fall through air or water before "
+        result.reasons.append(f"{len(rejected)} acceleration peak(s) rejected: no fall before "
                               f"them ({', '.join(f'{accel[d.window.peak]:.1f} g' for d in rejected)})")
     return result
