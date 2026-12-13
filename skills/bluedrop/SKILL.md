@@ -62,6 +62,10 @@ write scripts to a file instead of using heredocs with `conda run ... python -`.
 Calibrations carry over between years. To identify the unit/calibration for unknown data, score each calibration:
 the vertical accelerometers must agree inside their ranges and the magnitude of (axial, x, y) at rest must be 1 g.
 This picks the right calibration on every dataset where it's known: `bluedrop identify-calibration FOLDER` (or `bluedrop.io.identify_calibration`). The 200g sensor is often unreliable.
+The ranking always has a top entry, even when nothing fits: use `bd.best_calibration(folder)` -> (unit, calibration,
+verdict "fits" < 1 / "check" 1-3 / "no fit" > 3, table); `sensors_off` names the sensors outside tolerance (Herschel
+Island and VT Cannon Beach fit BD1 Duck_2019 except the 250g). The pressure calibration isn't checked there; the
+pressure response check after processing catches it (Delaware 2019, Louisiana 2014).
 `<date>_sample_shift` columns: the 50g and 250g channels lag the 2g/18g by one sample (issue #8), shift +1 where
 measured (every unit/year measured has it: BD1 2019/2021, BD2 2018/2021/2023, BD3 2017-2021), 0 = not measured
 (BD1 March_2023, BD9 October_2023); estimate with
