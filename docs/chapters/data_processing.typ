@@ -65,8 +65,15 @@ tightest range that still contains the largest reading magnitude, so negative
 readings are handled too. If no sensor range contains it, every sensor is
 saturated and the sensor with the largest range is used.
 
-The 200g sensor is left out by default (`SurveyConfig.accelerometers`), since it
-often doesn't agree with the others. Before processing, the survey checks the
+The 200g sensor is left out by default (`SurveyConfig.accelerometers`; it was
+already left out in version 0.1 as "kind of sketchy"). Checked like the others on
+19 folders, its impact ratio against the 18g sensor is 0.85--1.13 (0.08 on Pea
+Island) where the 250g sensor's is 0.98--1.05: it passes the 10 % tolerance in 9
+folders and the 250g in 18, and where it passes it still reads typically 5--9 %
+off during impacts. Its range is covered by the 250g sensor, so using it would
+trade 1--3 % for 5--9 % errors between 50 and 200 g. The calibration table
+reports its offset and impact ratio (`200g-2g`, `200g/18g`); added to
+`accelerometers` it is checked and left out like any other sensor. Before processing, the survey checks the
 remaining accelerometers against its calibration on the folder's files
 (`bluedrop.io.identify.check_sensors`, the checks of calibration identification;
 `SurveyConfig.check_sensors`, on by default): a sensor whose offset against the

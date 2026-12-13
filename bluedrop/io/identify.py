@@ -74,9 +74,9 @@ def score_calibration(counts, calibration, still=None, rows=None):
     low = np.abs(a["2g"]) < 1.5
     for k in ["18g", "50g", "200g", "250g"]:
         res[f"{k}-2g"] = np.median(a[k][low] - a["2g"][low]) if low.sum() > rows.get("low_min", 1000) else np.nan
-    a = convert(rows["impact"], ["18g", "50g", "250g"])
+    a = convert(rows["impact"], ["18g", "50g", "200g", "250g"])
     impact = (np.abs(a["18g"]) > 3) & (np.abs(a["18g"]) < 15)
-    for k in ["50g", "250g"]:
+    for k in ["50g", "200g", "250g"]:
         res[f"{k}/18g"] = np.median(a[k][impact] / a["18g"][impact]) if impact.sum() > 50 else np.nan
     a = convert(rows["rest"], ["2g", "x", "y"])
     magnitude = np.sqrt(a["2g"] ** 2 + a["x"] ** 2 + a["y"] ** 2)
@@ -156,9 +156,9 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
 # known unit the right calibration scored below about 0.7 and wrong ones above about 3.
 FITS, NO_FIT = 1.0, 3.0
 # Largest deviation of each check seen with right calibrations, with margin (g, or fraction for the ratios). The
-# 250g is coarse (0.19 g seen); the 200g is often off and isn't in the score, it's only reported.
-TOLERANCES = {"18g-2g": 0.05, "50g-2g": 0.1, "250g-2g": 0.3, "200g-2g": 1.0, "50g/18g": 0.1, "250g/18g": 0.1,
-              "g_at_rest": 0.1}
+# 250g is coarse (0.19 g seen); the 200g is judged like it (it isn't in the score, which picks the calibration).
+TOLERANCES = {"18g-2g": 0.05, "50g-2g": 0.1, "200g-2g": 0.3, "250g-2g": 0.3, "50g/18g": 0.1, "200g/18g": 0.1,
+              "250g/18g": 0.1, "g_at_rest": 0.1}
 
 
 def verdict(badness):
@@ -216,7 +216,7 @@ def best_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE,
 # Which sensor a failing check points at. The 2g is the reference of the offset checks and the 18g of the ratio
 # checks, so they aren't judged here; the magnitude at rest involves the tilt sensors and is only reported.
 CHECK_SENSOR = {"18g-2g": "18g_accel", "50g-2g": "50g_accel", "50g/18g": "50g_accel", "250g-2g": "250g_accel",
-                "250g/18g": "250g_accel", "200g-2g": "200g_accel"}
+                "250g/18g": "250g_accel", "200g-2g": "200g_accel", "200g/18g": "200g_accel"}
 
 
 def check_sensors(folder_or_files, calibration, num_files=40):
