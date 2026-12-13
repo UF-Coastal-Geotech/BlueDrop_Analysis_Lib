@@ -148,3 +148,23 @@ def test_pressure_before_the_file_start_confirms_a_drop():
     assert c.evidence["pressure_rate_kpa_s"] is None and not c.is_drop  # file only: no pressure before the impact
     (c,), _ = falls.detect(accel, pressure, origin=origin, num_samples=len(cur))
     assert c.evidence["pressure_rate_kpa_s"] > 30 and c.is_drop
+
+
+def test_weak_fall_is_a_possible_drop():
+    """Short drop with the rope still partly holding the probe (Louisiana bLog0054): the reading only falls to
+    0.55-0.65 g, too little for the free fall rule, but clearly below the held level after a release."""
+    a = signal((2.0, 1.0), (0.12, 0.65), (0.07, 0.55), (0.11, 0.65), *impact(2.5, 0.03), (2.0, 1.0))
+    (c,), _ = falls.detect(a, np.zeros(len(a)))
+    assert c.tier == "possible" and not c.is_drop and c.rejected is None
+    assert c.evidence["fall_depth_g"] > 0.3 and 0.4 < c.evidence["score"] < 1
+    (k,), _ = falls.detect(signal((3.0, 1.0), *impact(15.0, 0.004), (3.0, 1.0)), np.zeros(int(6 * FS) + 8))
+    assert k.tier == "rejected" and k.evidence["score"] < 0.2
+
+
+def test_weak_fall_in_noise_is_rejected():
+    """The same weak fall while the probe is jostled (noise 0.2 g before the release) is noise, not a possible drop."""
+    rng = np.random.default_rng(3)
+    held = 1.0 + 0.2 * rng.standard_normal(int(2.0 * FS))
+    a = np.concatenate([held, signal((0.12, 0.65), (0.07, 0.55), (0.11, 0.65), *impact(2.5, 0.03), (2.0, 1.0))])
+    (c,), _ = falls.detect(a, np.zeros(len(a)))
+    assert c.tier == "rejected" and c.rejected in ("a weak fall within the noise", "no fall before the peak")

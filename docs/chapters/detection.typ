@@ -38,7 +38,10 @@ checked.
   at the last sample at about 1 g (at least 0.8 g) before the free fall.
   The medium of the fall (air, water, released above the water) comes from the
   reading at the end of the fall.
-+ *Evidence.* For every candidate: the peak, the fall time, the longest stretch
++ *Evidence.* Every candidate gets a tier (drop, possible, rejected), a score
+  from 0 to 1 (1 when a drop rule is met, up to 0.75 from the evidence of a weaker
+  fall) and its evidence, all in the drops table and `detections.json`: the peak,
+  the fall time, the longest stretch
   of the fall with the magnitude of the acceleration (vertical and both tilt
   axes) below 0.6 g (`dip_s`), and the rate of the pore pressure over the 0.5 s
   before the impact (`pressure_rate_before_impact_kpa_s`). The magnitude is used
@@ -51,6 +54,17 @@ checked.
   3 kPa/s). Otherwise the candidate is rejected: knocks against the boat or deck,
   the probe laid down, bounces. Rejected candidates stay in the drops table with
   the reason and don't put the file up for review.
++ *Possible drops.* A candidate that isn't a drop by the rules above but has a
+  release, after which the magnitude (smoothed over 20 ms) stayed at least
+  0.3 g below the held level for at least 0.15 s, is a weaker fall: a short drop
+  with the rope still partly holding the probe reads about 0.5 g instead of 0.3 g
+  or less. It also has to stand out from the noise of the record: an impact at
+  least 100 noise levels above the held level, or a quiet fall (at least 0.4 g
+  below a held level whose noise is at most 0.15 g). The noise level is the
+  robust spread of the magnitude over the 2 s before the release. A possible
+  drop is processed and its file goes to review with the evidence in the reason;
+  a weak fall that doesn't stand out is rejected as "a weak fall within the
+  noise".
 + *Several drops in a file.* Candidates are decided in time order, and a fall
   can't run through an impact: the release of each candidate is looked for after
   the impact of the previous accepted drop (in the previous file, after any peak
@@ -91,14 +105,15 @@ checked in the signal.
   [], [*Legacy*], [*Falls*],
   table.hline(stroke: 0.5pt),
   [PRJ-2661 logged drops found], [144 / 157], [153 / 157],
-  [PRJ-2661 files for review], [103], [93],
-  [Field logs, logged drops found], [508 / 547], [536 / 547],
-  [Field logs, drops in unlogged files], [253], [72],
-  [Pea Island processed / logged], [86 / 94], [92 / 94],
+  [PRJ-2661 files for review], [103], [96],
+  [Field logs, logged drops found], [508 / 547], [538 / 547],
+  [Field logs, drops in unlogged files], [253], [78],
+  [Pea Island processed / logged], [86 / 94], [106 / 94],
   [Mouth_1 files with exactly one drop], [8 / 8], [8 / 8],
   table.hline(),
 )
 
+The falls column includes possible drops (processed, file up for review).
 Logged drops that aren't found and whose file isn't put up for review:
 
 - Guadalupe bLog032B (GR23, logged "around there"): a single 10.6 g spike with
@@ -109,8 +124,6 @@ Logged drops that aren't found and whose file isn't put up for review:
   four drops where the log has two; the log is likely shifted by a file.
 - Delaware Bay bLog00EA: two drops with falls and pressure rises; the log has
   three, the third candidate is a pair of 9 and 6 g spikes without a fall.
-- Louisiana bLog0054 ("shallow"): the first of two peaks (2.4 g) has a free fall
-  of only 0.11 s before it.
 - Louisiana bLog00F5 ("lake test"): one drop processed, the log has two.
 
 All 34 drops picked by hand at Potomac sites G3 and C1 (Kiptoo, 2019) are
@@ -121,10 +134,27 @@ The legacy detector missed Louisiana bLog0081 and bLog0082 completely (11 logged
 drops of 2.2--2.4 g in marsh mud, pressure zero at $-20$ kPa) and processed
 false drops on deck in many unlogged files.
 
-== Classifier
+== Labelling candidates
 
-The evidence stored for every candidate (`dip_s`, pressure rate, peak, fall
-time, medium, impact duration) is the input a classifier would use. With labels
-from hand review, a gradient boosted tree or random forest could replace the
-fixed thresholds and give a probability for the file status: confident drops
-processed, confident non-drops `no_drop`, everything in between up for review.
+`python -m tools.label_candidates` shows one candidate at a time (20 s around
+it and a zoom from the release to the impact, with the vertical reading, the
+magnitude, the pressure and the evidence) and saves a label per key press
+(drop, not a drop, unsure) with all the evidence to
+`test_data/labels/candidate_labels.csv`; `--tiers possible rejected
+--max-per-tier N` adds a sample of rejected candidates.
+
+The first round labelled the 134 possible drops of the evaluation folders
+(before the noise filter): 3 drops, 121 not a drop, 10 unsure. The non-drops
+happen while the probe is jostled: the noise before them is 0.22 g (median)
+against 0.06 g before the 901 confident drops of the same folders. How well each
+feature separates drops (confident and labelled) from the labelled non-drops
+(area under the ROC curve): impact SNR 0.92, fall SNR 0.92, noise level 0.91,
+peak 0.84, fall depth below the held level 0.61. The noise filter keeps all 3
+labelled drops and 30 of the 121 non-drops (40 of the 134 candidates).
+The thresholds were chosen on these labels, with only 3 positives; they should
+be checked on candidates they weren't chosen on (Kiptoo).
+
+The evidence stored for every candidate is the input a classifier would use.
+With more labels, a gradient boosted tree or random forest could replace the
+hand set tiers and give a probability for the file status: confident drops
+processed, confident non-drops rejected, everything in between up for review.

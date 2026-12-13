@@ -41,6 +41,7 @@ def prj_2661(detection, workers):
         for f in files:
             rows.append({"survey": s.name, "file": f.file, "status": f.status, "logged": logged.get(f.file, 0),
                          "processed": sum(d.processed for d in f.drops),
+                         "possible": sum((d.evidence or {}).get("tier") == "possible" for d in f.drops),
                          "rejected": sum(bool(d.rejected) for d in f.drops)})
     return pd.DataFrame(rows)
 
@@ -60,6 +61,8 @@ def summarize(name, detection, workers):
     out["PRJ silent misses"] = len(silent)
     out["PRJ review files"] = int((prj.status == "needs_review").sum())
     out["PRJ processed in unlogged files"] = int(prj[prj.logged == 0].processed.sum())
+    out["PRJ possible drops (logged files / unlogged files)"] = \
+        f"{int(prj[prj.logged > 0].possible.sum())} / {int(prj[prj.logged == 0].possible.sum())}"
 
     logs, pea = field_log_check.check_all(workers, detection)
     single = logs[(logs.logged != "range") & (logs.logged.astype(str) != "0") & (logs.status != "missing")]

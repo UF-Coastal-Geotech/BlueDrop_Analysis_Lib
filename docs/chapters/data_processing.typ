@@ -39,13 +39,15 @@ Every file gets a status and the reasons for it:
   table.hline(),
 )
 
-A file that might contain a drop is never `no_drop`. It needs review when an
-acceleration peak has no matching pore pressure change, when the number of
-acceleration and pressure drops disagree and the acceleration reaches the
-minimum peak height (2 g), or when a drop's release or impact can't be found.
-Peaks without a matching pressure change are listed as candidate drops with
-their detected window but aren't processed. All other drops of a file that needs
-review are processed, so only the uncertain parts have to be looked at again.
+A file that might contain a drop is never `no_drop`. With the fall detector
+(see Drop Detection) a file needs review when it has a possible drop, when the
+pressure rose without an impact at the end of the rise, when a drop's release or
+impact can't be found, or when a drop's fall (over 10 s), impact velocity (over
+10 m/s) or integration drift (over 0.5 m/s) is implausible. Rejected candidates
+(no fall before the peak, a weak fall within the noise, a bounce, a jolt during
+the fall) are kept in the drops table with the reason but don't put the file up
+for review. All other drops of a file that needs review are processed, so only
+the uncertain parts have to be looked at again.
 
 To review a file, plot it (interactively to read sample indices), pick the
 release, impact start and impact end, add them with

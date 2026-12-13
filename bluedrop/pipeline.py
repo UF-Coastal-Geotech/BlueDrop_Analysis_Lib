@@ -187,9 +187,15 @@ def _detect(result, accel, context, origin, pressure, detection, pressure_contex
     magnitude = np.sqrt(accel ** 2 + np.sum(tilt ** 2, axis=1))
     magnitude = np.concatenate([context[:origin], magnitude, context[origin + len(accel):]])
     candidates, problems = falls.detect(context, pressure_context, origin, len(accel), detection, magnitude)
+    problems = list(problems)
     for i, c in enumerate(candidates, start=1):
         if c.rejected:
             c.window.problems.insert(0, f"not a drop: {c.rejected}")
+        c.evidence["tier"] = c.tier
+        if c.possible:
+            ev = c.evidence
+            problems.append(f"drop {i}: possible drop (free fall below 0.6 g for {ev['dip_s']:.2f} s, the reading fell "
+                            f"{ev['fall_depth_g']:.2f} g below the held level for {ev['fall_low_s']:.2f} s)")
         result.drops.append(DropResult(file=result.file, index=i, window=c.window, rejected=c.rejected,
                                        medium=c.medium, water_entry=c.water_entry, air_fraction=c.air_fraction,
                                        evidence=c.evidence))

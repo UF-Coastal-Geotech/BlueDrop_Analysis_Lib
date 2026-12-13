@@ -54,6 +54,21 @@ class FallDetectionConfig:
     # A candidate this soon after an accepted drop that has no release only because of that drop is checked for
     # a fall containing it (the earlier one then was a jolt during this fall)
     conflict_s: float = 3.0
+    # Possible drop (processed, file up for review): no drop by the rules above, but a release was found and the
+    # magnitude (smoothed over 20 ms) fell at least `possible_drop_g` below the held level for `possible_low_s`
+    # (a short fall with the rope still partly holding the probe reads 0.5 g instead of ~0.3 or 0)
+    possible_drop_g: float = 0.3
+    possible_low_s: float = 0.15
+    # ... and it has to stand out from the noise of the record (hand labelled possible drops: most of the false ones
+    # happen while the probe is jostled, with a noise level about 4x that before real drops): an impact at least
+    # `possible_min_impact_snr` noise levels above the held level, or a quiet fall (the reading fell at least
+    # `possible_quiet_fall_g` below a held level whose noise is at most `possible_quiet_noise_g`). The noise level is
+    # the robust spread (1.4826 x median absolute deviation) of the magnitude over `noise_window_s` before the
+    # release.
+    possible_min_impact_snr: float = 100.0
+    possible_quiet_fall_g: float = 0.4
+    possible_quiet_noise_g: float = 0.15
+    noise_window_s: float = 2.0
     # A real impact takes out at least this fraction of the speed the probe arrived with (`stopped_probe`)
     min_stop_fraction: float = 0.5
     dip_search_s: float = 3.0
@@ -79,6 +94,12 @@ class Candidate:
     medium: str = None
     water_entry: int = None
     air_fraction: float = None
+    possible: bool = False
+
+    @property
+    def tier(self):
+        """"drop", "possible" (processed, the file goes to review) or "rejected"."""
+        return "drop" if self.is_drop else ("possible" if self.possible else "rejected")
 
 
 def _samples(seconds):
@@ -164,14 +185,66 @@ def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnit
         fall = magnitude[max(impact - _samples(config.dip_search_s), 0, not_before):impact]
     dip_s = longest_run(np.asarray(fall) < config.free_fall_below_g) / SAMPLE_RATE_HZ
     rate = pressure_rate(pressure, impact, config)
-    evidence = {"peak_g": float(accel[peak]), "fall_s": fall_s, "dip_s": dip_s, "pressure_rate_kpa_s": rate}
+    # How far the magnitude fell below the level it was held at, and for how long (evidence of a weaker fall)
+    fall_depth = fall_low_s = None
+    if fall_s is not None and fall_s <= config.max_fall_s:
+        held = magnitude[max(window.release + origin - _samples(0.2), 0):window.release + origin + 1]
+        level = float(np.median(held)) if len(held) else 1.0
+        smooth = moving_average(fall, _samples(0.02)) if len(fall) else np.asarray(fall)
+        fall_depth = level - float(np.min(smooth)) if len(smooth) else 0.0
+        fall_low_s = longest_run(smooth < level - config.possible_drop_g) / SAMPLE_RATE_HZ
     dip_ok = dip_s >= config.min_dip_s and (fall_s is None or fall_s <= config.max_dip_fall_s)
-    is_drop = dip_ok or (rate is not None and rate >= config.min_pressure_rate_kpa_s)
+    rate_ok = rate is not None and rate >= config.min_pressure_rate_kpa_s
+    is_drop = dip_ok or rate_ok
+    weak_fall = not is_drop and fall_depth is not None and fall_depth >= config.possible_drop_g and \
+        fall_low_s >= config.possible_low_s and fall_s <= config.max_dip_fall_s
+    noise, impact_snr, fall_snr = signal_to_noise(magnitude, peak, window, origin, fall_depth, config)
+    stands_out = (impact_snr is not None and impact_snr >= config.possible_min_impact_snr) or \
+        (noise is not None and fall_depth is not None and fall_depth >= config.possible_quiet_fall_g and
+         noise <= config.possible_quiet_noise_g)
+    possible = weak_fall and stands_out
+    evidence = {"peak_g": float(accel[peak]), "fall_s": fall_s, "dip_s": dip_s, "pressure_rate_kpa_s": rate,
+                "fall_depth_g": fall_depth, "fall_low_s": fall_low_s, "noise_g": noise, "impact_snr": impact_snr,
+                "fall_snr": fall_snr, "score": score(dip_s, rate, fall_depth, fall_low_s, fall_s, config)}
     candidate = Candidate(window=window, evidence=evidence, is_drop=is_drop, medium=info.drop_type,
-                          water_entry=info.water_entry, air_fraction=info.air_fraction)
-    if not is_drop:
-        candidate.rejected = "no fall before the peak"
+                          water_entry=info.water_entry, air_fraction=info.air_fraction, possible=possible)
+    if not is_drop and not possible:
+        candidate.rejected = "a weak fall within the noise" if weak_fall else "no fall before the peak"
     return candidate
+
+
+def signal_to_noise(magnitude, peak, window, origin, fall_depth, config=FallDetectionConfig()):
+    """
+    Noise level of the magnitude before the release (robust spread over `noise_window_s`, ending 50 ms before the
+    release; before the peak when there's no release), and the impact and fall in noise levels: (peak - held
+    level) / noise and fall depth / noise. (None, None, None) when there isn't enough record.
+    """
+    n = _samples(config.noise_window_s)
+    end = window.release + origin - _samples(0.05) if window.release is not None else peak - _samples(2.0)
+    background = np.asarray(magnitude[max(end - n, 0):max(end, 0)], dtype=float)
+    if len(background) < _samples(0.1):
+        return None, None, None
+    level = float(np.median(background))
+    noise = 1.4826 * float(np.median(np.abs(background - level)))
+    if noise <= 0:
+        return noise, None, None
+    peak_value = float(np.max(magnitude[max(peak - 20, 0):peak + 20]))
+    return noise, (peak_value - level) / noise, (None if fall_depth is None else fall_depth / noise)
+
+
+def score(dip_s, rate, fall_depth, fall_low_s, fall_s, config=FallDetectionConfig()):
+    """
+    How well a candidate matches a drop, 0-1: 1 when a drop rule is met (free fall dip or pressure rise), up to 0.75
+    from the evidence of a weaker fall (depth and duration below the held level). Logged with every candidate so a
+    rule can later be learned from reviewed candidates.
+    """
+    dip = min(dip_s / config.min_dip_s, 1.0) if (fall_s is None or fall_s <= config.max_dip_fall_s) else 0.0
+    pressure = min(max(rate, 0.0) / config.min_pressure_rate_kpa_s, 1.0) if rate is not None else 0.0
+    weak = 0.0
+    if fall_depth is not None and fall_s is not None and fall_s <= config.max_dip_fall_s:
+        weak = 0.75 * min(max(fall_depth, 0.0) / config.possible_drop_g, 1.0) * \
+            min(fall_low_s / config.possible_low_s, 1.0)
+    return float(max(dip if dip >= 1 else 0.75 * dip, pressure if pressure >= 1 else 0.75 * pressure, weak))
 
 
 def stopped_probe(candidate, accel, origin, config=FallDetectionConfig()):
@@ -238,14 +311,15 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
             # this is the real impact: it gets the fall and the previous peak is rejected.
             earlier = candidates[last[0]]
             if stopped_probe(earlier, accel, origin, config):
-                c.is_drop, c.rejected = False, "a bounce or settling after the previous drop"
+                c.is_drop, c.possible, c.rejected = False, False, "a bounce or settling after the previous drop"
             else:
                 retry = assess(accel, pressure, int(p), origin, config, magnitude, last[2])
                 if retry.is_drop and retry.window.release is not None and retry.window.release + origin < last[1]:
-                    earlier.is_drop, earlier.rejected = False, "a jolt during the fall of the next drop"
+                    earlier.is_drop, earlier.possible, earlier.rejected = False, False, \
+                        "a jolt during the fall of the next drop"
                     c, barrier = retry, last[2]
         candidates.append(c)
-        if c.is_drop:
+        if c.is_drop or c.possible:
             last = (len(candidates) - 1, int(p), barrier)
             end = c.window.impulse_end if c.window.impulse_end is not None else int(p) - origin
             barrier = max(barrier, end + origin + 1)

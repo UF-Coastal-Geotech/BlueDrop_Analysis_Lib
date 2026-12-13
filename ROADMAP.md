@@ -3,20 +3,24 @@
 Open work, collected from the former `TODO/` lists and the 0.2 restructure. Done items are in `CHANGELOG.md`.
 
 ## Detection
-- Make the phase model (`bluedrop.detection.phases`) the default; handle drops without a free fall (probe already at
-  terminal velocity on the rope).
-- Drop type per drop (`air`, `water`, `air_then_water`) with buoyancy and drag only applied in water; partly
-  submerged probes in shallow water.
-- Drop / not a drop classifier with review thresholds, validated on held out surveys.
+- Check the possible-drop noise filter on candidates it wasn't tuned on (label the Kiptoo possible drops with
+  `tools/label_candidates.py`), and label a sample of rejected candidates.
+- Drop / not a drop classifier from the labels (evidence and SNR features are logged per candidate), replacing the
+  hand set tiers, validated on held out surveys.
+- Add the Kiptoo hand picks (18 sheets) and field logs, the VT FRF workbooks and Bilici FRF 2016 to
+  `tools/evaluate_detection.py`.
+- Drops without a free fall (probe already at terminal velocity on the rope) rely on the pressure; surveys whose
+  pressure sensor doesn't follow (York July 2020) can lose long falls.
+- Partly submerged probes in shallow water.
 
 ## Physics
 - Pore pressure: remove the in air zero offset (water depth from the pressure); check the pressure correction on more
   sites and on deep falls (Mouth_1 doesn't fit); velocity from the corrected pressure as a check.
 - Pore pressure dissipation after the impact: square root of time method (Mumtaz and Stark 2020) for t50 and the
   coefficient of consolidation, which the White et al. framework needs.
-- Rope: drag and buoyancy as a function of the paid out length; rope types and friction factors (they vary per
-  drop, so a per drop calibration against the free fall may work better).
-- Drag coefficients for the parabola and blunt tips (the provisional 0.38 is for the cone).
+- Rope: the drag term (0.017 per metre) is in; buoyancy of the rope, rope types and hand friction (it varies per
+  drop, so a per drop calibration against the free fall may work better); Mouth_1's higher drag is unexplained.
+- Drag coefficients for the parabola and blunt tips (0.33 + rope is for the cone).
 - Tilt from the x and y accelerometers.
 - Integration drift: per sensor offsets measured at rest.
 

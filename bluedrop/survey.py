@@ -339,7 +339,12 @@ class SurveyResult:
             for d in f.drops:
                 w = d.window
                 row = {"file": f.file, "drop": d.index, "file_status": f.status, "processed": d.processed,
-                       "manual": w.manual, "rejected": d.rejected, "dip_s": (d.evidence or {}).get("dip_s"),
+                       "manual": w.manual, "rejected": d.rejected, "tier": (d.evidence or {}).get("tier"),
+                       "score": (d.evidence or {}).get("score"), "dip_s": (d.evidence or {}).get("dip_s"),
+                       "fall_depth_g": (d.evidence or {}).get("fall_depth_g"),
+                       "fall_low_s": (d.evidence or {}).get("fall_low_s"),
+                       "noise_g": (d.evidence or {}).get("noise_g"), "impact_snr": (d.evidence or {}).get("impact_snr"),
+                       "fall_snr": (d.evidence or {}).get("fall_snr"),
                     "pressure_rate_before_impact_kpa_s": (d.evidence or {}).get("pressure_rate_kpa_s"),
                     "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
                     "drop_type_source": d.drop_type_source,
