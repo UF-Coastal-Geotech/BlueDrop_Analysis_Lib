@@ -8,11 +8,11 @@ from scipy.integrate import quad
 
 from bluedrop.io.tips import Tip, load_tip
 from bluedrop.processing.bearing import bearing_table, dynamic_bearing
-from bluedrop.mechanics_functions.bearing_capacity_funcs import calc_qs_bearing_capacity
-from bluedrop.mechanics_functions.relative_density_funcs import calc_Jamiolkowski_relative_density
-from bluedrop.mechanics_functions.white_bearing_capacity import find_qNet_dry_2, calc_white_qNet_dyn, calc_qNet_undrained
-from bluedrop.mechanics_functions.general_geotech_funcs import calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
-from bluedrop.pffp_functions.basic_geometry_funcs import calcParabolaSurfaceArea
+from bluedrop.mechanics.bearing import calc_qs_bearing_capacity
+from bluedrop.mechanics.relative_density import calc_jamiolkowski_relative_density
+from bluedrop.mechanics.white import find_qnet_dry_jamiolkowski, calc_white_qnet_dyn, calc_qnet_undrained
+from bluedrop.mechanics.geotech import calc_white_failure_mean_eff_stress, calc_mohr_coulomb_su
+from bluedrop.geometry import parabola_surface_area
 
 CORRECTIONS = [("log", 0.5), ("Brilli", 0.31), ("invHyperSin", 0.5), ("powerLaw", 0.05)]
 
@@ -82,25 +82,25 @@ def test_parabola_area_matches_numerical_integral(depth, coeff):
     # r(z) = sqrt(c z), dA = 2 pi r sqrt(1 + r'^2) dz
     integrand = lambda z: 2 * np.pi * np.sqrt(coeff * z) * np.sqrt(1 + coeff / (4 * z))
     expected, _ = quad(integrand, 0, depth)
-    np.testing.assert_allclose(calcParabolaSurfaceArea(depth, coeff), expected, rtol=1e-8)
+    np.testing.assert_allclose(parabola_surface_area(depth, coeff), expected, rtol=1e-8)
 
 
 def test_parabola_area_zero_depth():
-    assert calcParabolaSurfaceArea(0.0, 0.024184) == 0.0
+    assert parabola_surface_area(0.0, 0.024184) == 0.0
 
 
 # ---------- #7: relative density parameters are passed through ----------
 
-def test_find_qNet_dry_2_uses_rel_density_params():
-    qNet_d, qNet_dyn, depth, V = 5000.0, 1200.0, 0.5, 5.0
+def test_find_qnet_dry_jamiolkowski_uses_rel_density_params():
+    q_net_d, q_net_dyn, depth, V = 5000.0, 1200.0, 0.5, 5.0
     params = {"soil_unit_wt": 19.5, "k0": 0.4, "C0": 250}
 
-    rd = calc_Jamiolkowski_relative_density(qNet_d, depth, **params)
+    rd = calc_jamiolkowski_relative_density(q_net_d, depth, **params)
     su = calc_mohr_coulomb_su(calc_white_failure_mean_eff_stress(rd, 10), 32)
-    expected = calc_white_qNet_dyn(calc_qNet_undrained(su, 12), qNet_d, V, 1) - qNet_dyn
+    expected = calc_white_qnet_dyn(calc_qnet_undrained(su, 12), q_net_d, V, 1) - q_net_dyn
 
-    np.testing.assert_allclose(find_qNet_dry_2(qNet_d, qNet_dyn, depth, V, rel_density_params=params), expected)
-    assert not np.isclose(find_qNet_dry_2(qNet_d, qNet_dyn, depth, V), expected)
+    np.testing.assert_allclose(find_qnet_dry_jamiolkowski(q_net_d, q_net_dyn, depth, V, rel_density_params=params), expected)
+    assert not np.isclose(find_qnet_dry_jamiolkowski(q_net_d, q_net_dyn, depth, V), expected)
 
 
 def test_parabola_tip_from_tip_sheet():

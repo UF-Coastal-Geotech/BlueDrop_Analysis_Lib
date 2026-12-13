@@ -11,7 +11,7 @@ same in notebooks, scripts and a GUI.
 import matplotlib.pyplot as plt
 import numpy as np
 
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
+from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 
 # Categorical colors, assigned in this order
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
@@ -100,7 +100,7 @@ def plot_drop(drop):
     fig, axs = plt.subplots(1, 2, figsize=(11, 4.5))
 
     ax = axs[0]
-    ax.plot(rel["Time"] - t0, rel["accel"] / GRAVITY_CONST + 1, color=COLORS[0], lw=1.5, label="reading (g)")
+    ax.plot(rel["Time"] - t0, rel["accel"] / GRAVITY + 1, color=COLORS[0], lw=1.5, label="reading (g)")
     ax.plot(rel["Time"] - t0, -rel["velocity"], color=COLORS[1], lw=1.5, label="velocity (m/s)")
     ax.axvline(imp["Time"].iloc[0] - t0, color=MUTED, lw=1, ls="--")
     ax.set_xlabel("time from release (s)")
@@ -110,7 +110,7 @@ def plot_drop(drop):
 
     ax = axs[1]
     depth_cm = imp["displacement"] * 100
-    ax.plot(imp["accel"] / GRAVITY_CONST + 1, depth_cm, color=COLORS[0], lw=1.5, label="deceleration (g)")
+    ax.plot(imp["accel"] / GRAVITY + 1, depth_cm, color=COLORS[0], lw=1.5, label="deceleration (g)")
     ax.plot(imp["velocity"], depth_cm, color=COLORS[1], lw=1.5, label="velocity (m/s)")
     ax.invert_yaxis()
     ax.set_ylabel("penetration depth (cm)")

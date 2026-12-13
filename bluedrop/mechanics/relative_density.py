@@ -2,9 +2,9 @@
 import numpy as np
 
 # Libary imports
-from bluedrop.mechanics_functions.general_geotech_funcs import calc_cambridge_mean_eff_stress
+from bluedrop.mechanics.geotech import calc_cambridge_mean_eff_stress
 
-def  calc_Albatal_rel_density(max_deceleration):
+def  calc_albatal_relative_density(max_deceleration):
     """
     Calculate the relative density following the correlation presented by Albatal (2019).
 
@@ -38,15 +38,15 @@ def  calc_Albatal_rel_density(max_deceleration):
     """
     return -2.18 * 1e-4 * max_deceleration**3  + 1.29 * 1e-2 * max_deceleration**2 + 1.61 * max_deceleration - 13.09
 
-# def calc_Jamiolkowski_relative_density(qNet_dry, depth, soil_unit_wt = 17.81, water_unit_wt = 9.81, C0 = 300, C1 = 0.46, C2 = 2.96, k0 = 0.5):
-def calc_Jamiolkowski_relative_density(qNet_dry, depth, soil_unit_wt = 17.81, water_unit_wt = 9.81, C0 = 300, C1 = 0.46, C2 = 2.96, k0 = 0.5):
+# def calc_jamiolkowski_relative_density(q_net_dry, depth, soil_unit_wt = 17.81, water_unit_wt = 9.81, C0 = 300, C1 = 0.46, C2 = 2.96, k0 = 0.5):
+def calc_jamiolkowski_relative_density(q_net_dry, depth, soil_unit_wt = 17.81, water_unit_wt = 9.81, C0 = 300, C1 = 0.46, C2 = 2.96, k0 = 0.5):
     """
     Calculate the relative density (I_d) using the equation from Jamiolkowski et al. (2003).
 
     Parameters
     ----------
 
-    qNet_dry : float
+    q_net_dry : float
         Net drained bearing resistance [kPa].
     depth : float
         Depth below the seabed [m].
@@ -111,7 +111,7 @@ def calc_Jamiolkowski_relative_density(qNet_dry, depth, soil_unit_wt = 17.81, wa
     mean_eff_stress = calc_cambridge_mean_eff_stress(sigma_1, sigma_3, sigma_3)
     
     # Calc the insid of the parenthesis
-    inside = qNet_dry/(C0 * (mean_eff_stress**C1))
+    inside = q_net_dry/(C0 * (mean_eff_stress**C1))
 
 
     # Calc the relative density

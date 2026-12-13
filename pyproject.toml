@@ -22,7 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 # The random forest sediment classifier
 ml = ["joblib", "scikit-learn"]
-test = ["pytest"]
+test = ["pytest", "ruff"]
 docs = ["sphinx"]
 
 [project.scripts]
@@ -46,3 +46,12 @@ version_file = "bluedrop/_version.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+# BlueDrop_db_lib and machine_learning are updated after the new API is stable
+extend-exclude = ["test_data", "Examples", "BlueDrop_db_lib", "bluedrop/machine_learning"]
+
+[tool.ruff.lint]
+# Real problems only (pyflakes, syntax errors); no style rules
+select = ["F", "E9"]

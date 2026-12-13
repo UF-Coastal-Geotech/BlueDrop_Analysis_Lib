@@ -1,10 +1,10 @@
-from bluedrop.mechanics_functions.soil_characteristic_funcs import (calc_firmness_factor)
+from bluedrop.mechanics.soil import (calc_firmness_factor)
                                                  
 # Standard imports
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST
+from bluedrop.constants import GRAVITY
 
 def test_calc_firmness_factor():
     """
@@ -13,7 +13,7 @@ def test_calc_firmness_factor():
 
     # Given values
 
-    gravity = GRAVITY_CONST #[9.80655 m/s^2]
+    gravity = GRAVITY #[9.80655 m/s^2]
     max_deceleration = 148 #[m/s^2]
     total_penetration_time = 30 #[s]
     impact_velocity = 48 #[m/s]

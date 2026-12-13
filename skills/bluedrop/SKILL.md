@@ -82,8 +82,11 @@ result.files_table(); result.drops_table(); result.needs_review(); result.save(o
 drop = result.drop("bLog0595", 1)   # .window, .impulse, .release, .bearing[area], .drop_type
 ```
 
-Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip), `bluedrop.pipeline.process_file`,
-`bluedrop.processing` (stitch_accelerometers, integrate_drop, bearing_table), `bluedrop.detection.legacy`.
+Lower level: `bluedrop.io` (read_raw, load_calibration, calibrate, load_tip, identify_calibration),
+`bluedrop.pipeline.process_file`, `bluedrop.processing` (stitch_accelerometers, integrate_drop, bearing_table),
+`bluedrop.detection` (legacy, phases), `bluedrop.mechanics` (bearing, fluid, friction_angle, geotech,
+relative_density, soil, white), `bluedrop.geometry`, `bluedrop.constants` (GRAVITY, SAMPLE_RATE_HZ), `bluedrop.units`.
+Lint: `ruff check .` (pyflakes rules).
 
 - Rewrite complete (steps 1-4). Next: drag coefficient fit from the free fall, sensor switch offsets, then the new
   detection (phase model + feature classifier, legacy detector kept as the baseline in the survey).

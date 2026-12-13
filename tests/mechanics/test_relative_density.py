@@ -1,10 +1,9 @@
-from bluedrop.mechanics_functions.relative_density_funcs import (calc_Albatal_rel_density, 
-                                                 calc_Jamiolkowski_relative_density)
+from bluedrop.mechanics.relative_density import (calc_albatal_relative_density, 
+                                                 calc_jamiolkowski_relative_density)
 # Standard imports
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_Albatal_rel_density():
     """
@@ -19,7 +18,7 @@ def test_calc_Albatal_rel_density():
     expected_Albatal_density = 78.2128
 
     # Call the function
-    result = calc_Albatal_rel_density(max_deceleration)
+    result = calc_albatal_relative_density(max_deceleration)
 
     # Check if the result is correct
     print("test_calc_Albatal_rel_density")
@@ -32,7 +31,7 @@ def test_calc_Jamiolkowski_relative_density():
 
     # Given values
 
-    qNet_dry = 100 #[kPa]
+    q_net_dry = 100 #[kPa]
     depth = 1.5 #[m]
     soil_unit_wt = 17.81 #[kN/m^3]
     water_unit_wt = 9.81 #[kN/m^3]
@@ -45,7 +44,8 @@ def test_calc_Jamiolkowski_relative_density():
     expected_Jamiolkowski_density =  -0.694309
 
     # Call the function
-    result = calc_Jamiolkowski_relative_density(qNet_dry, depth, soil_unit_wt = 17.81, water_unit_wt = 9.81, C0 = 300, C1 = 0.46, C2 = 2.96, k0 = 0.5)
+    result = calc_jamiolkowski_relative_density(q_net_dry, depth, soil_unit_wt=soil_unit_wt, water_unit_wt=water_unit_wt,
+                                                C0=C0, C1=C1, C2=C2, k0=k0)
 
     # Check if the result is correct
     print("test_calc_Jamiolkowski_relative_density")

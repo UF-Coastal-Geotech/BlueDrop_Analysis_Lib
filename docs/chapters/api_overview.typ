@@ -15,9 +15,9 @@
   [`io`], [Raw file reading, calibration factors, tip properties],
   [`detection`], [Drop windows; the original detection algorithm in `detection.legacy`],
   [`processing`], [Accelerometer stitching, integration, contact area and bearing capacity],
-  [`mechanics_functions`], [Bearing capacity, fluid forces, friction angle, relative density],
-  [`pffp_functions`], [Tip geometry and soil contact area calculations],
-  [`general_functions`], [Constants and unit conversions],
+  [`mechanics`], [Bearing capacity, fluid forces, friction angle, relative density, White et al. framework],
+  [`geometry`], [Tip geometry and soil contact area],
+  [`constants`, `units`], [Constants (gravity, sample rate, tip types) and unit conversions],
   [`machine_learning`], [Random forest sediment classifier],
   table.hline(),
 )

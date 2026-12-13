@@ -2,8 +2,8 @@
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST
-from bluedrop.mechanics_functions.fluid_funcs import calc_drag_force
+from bluedrop.constants import GRAVITY
+from bluedrop.mechanics.fluid import calc_drag_force
 
 def calc_air_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal_area, soil_contact_area, 
                               drag_coeff, gravity, rho_air):
@@ -76,9 +76,9 @@ def calc_air_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal
     force_bearing = pffp_mass * pffp_accel + force_gravity - force_drag
 
     # Calc the dyn
-    qDyn = np.array(force_bearing)/soil_contact_area
+    q_dyn = np.array(force_bearing)/soil_contact_area
 
-    return  qDyn
+    return  q_dyn
 
 def calc_water_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal_area, soil_contact_area, pffp_volume, drag_coeff, gravity, rho_water):
     """
@@ -157,12 +157,12 @@ def calc_water_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass, pffp_front
 
     # Need to convert force_bearing to array to over the stored indices in it's series
     # Calc the dynamic bearing capacity
-    qDyn = np.array(force_bearing)/soil_contact_area
+    q_dyn = np.array(force_bearing)/soil_contact_area
 
-    return qDyn
+    return q_dyn
 
 def calc_dyn_bearing_capacity(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal_area, soil_contact_area, pffp_volume, water_drop, drag_coeff = 0.0, 
-                              gravity = GRAVITY_CONST, rho_water = 1020, rho_air = 1.293):
+                              gravity = GRAVITY, rho_water = 1020, rho_air = 1.293):
     """
     Calculate the dynamic bearing capacity of the soil for both water and air drops.
 
@@ -191,7 +191,7 @@ def calc_dyn_bearing_capacity(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal
     drag_coeff : float, optional
         Drag coefficient of the pffp. Default is 0.0.
     gravity : float, optional
-        Gravity constant. Default is GRAVITY_CONST.
+        Gravity constant. Default is GRAVITY.
     rho_water : float, optional
         Density of water. Default is 1020 kg/m^3, a good estimate for ocean water.
     rho_air : float, optional
@@ -217,18 +217,18 @@ def calc_dyn_bearing_capacity(pffp_accel, pffp_velocity, pffp_mass, pffp_frontal
     
     if water_drop:
         # Calc the dynamic bearing capacity
-        qDyn = calc_water_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass= pffp_mass, pffp_frontal_area=pffp_frontal_area, 
+        q_dyn = calc_water_drop_dyn_bearing(pffp_accel, pffp_velocity, pffp_mass= pffp_mass, pffp_frontal_area=pffp_frontal_area, 
                                            soil_contact_area=soil_contact_area, pffp_volume = pffp_volume, drag_coeff = drag_coeff, 
                                            gravity=gravity, rho_water=rho_water)
 
     elif not water_drop:
         # Otherwise do the calc using the air drop formula
-        qDyn = calc_air_drop_dyn_bearing(pffp_accel=pffp_accel, pffp_velocity=pffp_velocity, pffp_mass=pffp_mass, pffp_frontal_area=pffp_frontal_area,
+        q_dyn = calc_air_drop_dyn_bearing(pffp_accel=pffp_accel, pffp_velocity=pffp_velocity, pffp_mass=pffp_mass, pffp_frontal_area=pffp_frontal_area,
                                          soil_contact_area=soil_contact_area, drag_coeff = drag_coeff, gravity=gravity, rho_air = rho_air)
 
-    return qDyn
+    return q_dyn
 
-def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor = 0.1, ref_velocity = 0.02):
+def calc_qs_bearing_capacity(velocity, correction, q_dyn, k_factor = 0.1, ref_velocity = 0.02):
     """
     Calculate the quasi-static bearing capacity value.
 
@@ -240,9 +240,9 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
 
     velocity : array-like
         Array of FFP velocity values [m/s].
-    strainrateCorrectionType : str
+    correction : str
         Type of strain rate correction to use. Must be one of "log", "Brilli", "invHyperSin" or "powerLaw".
-    qDyn : float
+    q_dyn : float
         Dynamic bearing capacity value.
     k_factor : float, optional
         K factor to be used. Default is 0.1.
@@ -259,13 +259,13 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     ------
 
     ValueError
-        If `strainrateCorrectionType` is not one of the following: "log", "Brilli", "invHyperSin", "powerLaw".
+        If `correction` is not one of the following: "log", "Brilli", "invHyperSin", "powerLaw".
 
     Notes
     -----
 
     This function calculates the strain rate correction factor (`f_SR`) based on the specified 
-    `strainrateCorrectionType` and then uses it to compute the quasi-static bearing capacity value (`qsbc`).
+    `correction` and then uses it to compute the quasi-static bearing capacity value (`qsbc`).
 
     The strain rate correction types are as follows:
 
@@ -297,7 +297,7 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
     velocity_ratio = np.where(moving, velocity, ref_velocity) / ref_velocity
 
     # Selct with strain rate factor should be used
-    match strainrateCorrectionType:
+    match correction:
         case "log":
             f_SR = 1 + k_factor * np.log10(velocity_ratio)
 
@@ -318,11 +318,11 @@ def calc_qs_bearing_capacity(velocity, strainrateCorrectionType, qDyn, k_factor 
             # Power law for the strain rate factor. Reference in Jaber (10.1061/JGGEFK.GTENG-11013) equation (12)
             f_SR = velocity_ratio**k_factor
         case _:
-            raise ValueError("strainrateCorrectionType must be one of the following: log, Brilli, invHyperSin, powerLaw.")
+            raise ValueError("correction must be one of the following: log, Brilli, invHyperSin, powerLaw.")
 
     f_SR = np.where(moving, f_SR, 1.0)
 
     # calc Quasi Static Bearing capacity value
-    qsbc = qDyn / f_SR
+    qsbc = q_dyn / f_SR
     
     return qsbc

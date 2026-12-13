@@ -10,7 +10,7 @@ density for nearshore quartz sand @albatal2020[Eq. 11]:
 $ D_r = -2.18 times 10^(-4) a_"max"^3 + 1.29 times 10^(-2) a_"max"^2
   + 1.61 a_"max" - 13.09 $
 
-Implemented in #fn("calc_Albatal_rel_density").
+Implemented in #fn("calc_albatal_relative_density").
 
 == Relative density from drained resistance
 
@@ -27,7 +27,7 @@ $q_c\/p_a = C_0 (sigma'\/p_a)^(C_1) exp(C_2 D_r)$ with $C_0 = 24.94$.
 Since $24.94 dot 101.325^(1 - 0.46) approx 302$, the value $C_0 = 300$ used
 here assumes $q_"net,d"$ and $p'_0$ are in kPa.]
 
-Implemented in #fn("calc_Jamiolkowski_relative_density").
+Implemented in #fn("calc_jamiolkowski_relative_density").
 
 == Drainage-dependent resistance (White et al. framework)
 
@@ -47,10 +47,10 @@ $ p'_f = e^(Q - 1 \/ D_r), quad
 where $Q approx 10$ is a crushing strength parameter and
 $phi_"cv" = 31 degree$ to $33 degree$.
 
-Implemented in #fn("calc_white_qNet_dyn"), #fn("calc_white_failure_mean_eff_stress"),
-#fn("calc_mohr_coulomb_su") and #fn("calc_qNet_undrained").
+Implemented in #fn("calc_white_qnet_dyn"), #fn("calc_white_failure_mean_eff_stress"),
+#fn("calc_mohr_coulomb_su") and #fn("calc_qnet_undrained").
 
-#note(kind: "Under review")[When #fn("calc_qNet_dyn_at_vel") is called with
+#note(kind: "Under review")[When #fn("calc_qnet_dyn_at_velocity") is called with
 `calc_relative_density=True`, $q_"net,d"$ is solved together with
 $D_r = D_r^"Jamiolkowski" (q_"net,d")$. Previously the undrained term
 $q_"net,ud"$ at the target velocity was then computed from the
@@ -73,8 +73,8 @@ $ phi' = A + B D_r - [C + D D_r] log_10(sigma'_N / P_a) $
   table.hline(),
   [*Function*], [$A$], [$B$], [$C$], [$D$],
   table.hline(stroke: 0.5pt),
-  [#fn("calc_Duncan_friction_angle")], [34], [10], [3], [2],
-  [#fn("calc_Alabatal_friction_angle")], [34], [10], [2], [5],
+  [#fn("calc_duncan_friction_angle")], [34], [10], [3], [2],
+  [#fn("calc_albatal_friction_angle")], [34], [10], [2], [5],
   table.hline(),
 )
 

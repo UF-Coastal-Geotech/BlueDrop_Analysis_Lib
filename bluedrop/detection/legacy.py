@@ -5,11 +5,13 @@ It works on a time base in minutes and its thresholds are in units per minute (i
 will be replaced by the new detector.
 
 Steps:
+
 1. Find peaks in the stitched acceleration (in g).
 2. If pore pressure is available, keep only the peaks with a peak of the pressure derivative close in time, and
    mark the file for review when the counts disagree.
 3. For each peak: impulse end = second sample after the peak below `end_tol_g`; impulse start = first sample
-   where the smoothed jerk exceeds a tolerance; release = last ~1 g sample before the free fall closest to the peak.
+   where the smoothed jerk exceeds a tolerance; release = last ~1 g sample before the free fall closest to the
+   peak.
 """
 from dataclasses import dataclass
 
@@ -17,7 +19,7 @@ import numpy as np
 from scipy.signal import find_peaks
 
 from bluedrop.detection.common import DetectionError, DropWindow
-from bluedrop.general_functions.global_constants import SAMPLE_RATE_HZ
+from bluedrop.constants import SAMPLE_RATE_HZ
 
 SAMPLES_PER_MIN = SAMPLE_RATE_HZ * 60
 

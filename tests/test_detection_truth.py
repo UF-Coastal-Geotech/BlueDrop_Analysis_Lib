@@ -4,7 +4,6 @@ come with the sample ranges picked when they were processed (test_data/Zenodo-22
 """
 import os
 
-import numpy as np
 import pandas as pd
 import pytest
 

@@ -1,6 +1,5 @@
-from bluedrop.mechanics_functions.fluid_funcs import (calc_drag_force, 
-                                                 calc_buoyant_force, 
-                                                 calc_corrected_water_depth)
+from bluedrop.mechanics.fluid import (calc_drag_force, 
+                                                 calc_buoyant_force)
 
 # Standard imports
 import numpy as np

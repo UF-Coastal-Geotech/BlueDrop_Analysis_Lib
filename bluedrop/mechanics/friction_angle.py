@@ -3,7 +3,7 @@ import numpy as np
 
 # Functions that are related to calculating friction angle
 
-def calc_Duncan_friction_angle(relative_density, unit_weight, max_depth, coeff = [34, 10, 3, 2], atmospheric_pressure = 101.325):
+def calc_duncan_friction_angle(relative_density, unit_weight, max_depth, coeff = [34, 10, 3, 2], atmospheric_pressure = 101.325):
     """
     Calculate the friction angle (phi) using the Duncan correlation.
 
@@ -68,7 +68,7 @@ def calc_Duncan_friction_angle(relative_density, unit_weight, max_depth, coeff =
     return phi
 
 
-def calc_Alabatal_friction_angle(relative_density, unit_weight, max_depth, atmospheric_pressure = 101.325):
+def calc_albatal_friction_angle(relative_density, unit_weight, max_depth, atmospheric_pressure = 101.325):
     """
     Calculate the friction angle (phi) using the modified Duncan correlation coefficients from Albatal.
 
@@ -120,6 +120,6 @@ def calc_Alabatal_friction_angle(relative_density, unit_weight, max_depth, atmos
     Alabatal_coeff = [34, 10, 2, 5]
 
     # Calc phi (friction angle)
-    phi = calc_Duncan_friction_angle(relative_density, unit_weight, max_depth, Alabatal_coeff, atmospheric_pressure)
+    phi = calc_duncan_friction_angle(relative_density, unit_weight, max_depth, Alabatal_coeff, atmospheric_pressure)
 
     return phi

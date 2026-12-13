@@ -67,7 +67,7 @@ def test_survey_process_and_save(tmp_path):
     assert list(drops["drop_type"]) == ["water", "air"]
     assert {"impact_velocity_m_s", "penetration_depth_m", "qsbc_mant_0.5_at_max_decel_kpa", "qDyn_projected_median_kpa",
             "qsbc_proj_0.5_max_kpa", "qDyn_mantle_depth_of_max_m"} <= set(drops.columns)
-    # Air drops have no buoyancy so qDyn is larger than the same drop processed as a water drop
+    # Air drops have no buoyancy so q_dyn is larger than the same drop processed as a water drop
     water = bd.Survey(make_config()).process(files=["bLog0D30"]).drop("bLog0D30", 1)
     air = result.drop("bLog0D30", 1)
     assert (air.bearing["mantle"]["qDyn_mantle"] > water.bearing["mantle"]["qDyn_mantle"]).all()

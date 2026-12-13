@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from bluedrop.detection.common import DropWindow
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
+from bluedrop.constants import SAMPLE_RATE_HZ
 
 
 @dataclass

@@ -91,7 +91,7 @@ The quasi-static bearing capacity removes strain rate effects
 
 $ q_"sbc" = q_"Dyn" / f_"SR" $
 
-where the strain rate factor $f_"SR"$ is chosen with `strainrateCorrectionType`.
+where the strain rate factor $f_"SR"$ is chosen with `correction`.
 $K$ is `k_factor`, $v_"ref"$ is `ref_velocity` (typically 2 cm/s), and $v_i$
 is the impact velocity (taken as the maximum velocity of the drop).
 

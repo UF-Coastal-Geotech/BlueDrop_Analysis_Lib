@@ -2,7 +2,6 @@
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def calc_consolidation_coeff(diameter, t_50, T_50 = 0.6):
     r"""
@@ -204,7 +203,7 @@ def calc_mohr_coulomb_su(failure_mean_eff_stress, phi_cv = 32):
 
     return 0.5 * failure_mean_eff_stress * inside
 
-def calc_Jaky_at_rest(phi_prime):
+def calc_jaky_at_rest(phi_prime):
     r"""
     Calculate at rest earth pressure coefficient (k_{0}) using Jaky relationship.
 

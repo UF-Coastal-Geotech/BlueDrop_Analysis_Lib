@@ -1,5 +1,5 @@
-from bluedrop.mechanics_functions.friction_angle_funcs import (calc_Duncan_friction_angle, 
-                                                 calc_Alabatal_friction_angle)
+from bluedrop.mechanics.friction_angle import (calc_duncan_friction_angle, 
+                                                 calc_albatal_friction_angle)
 import numpy as np
 
 def test_calc_Duncan_friction_angle():
@@ -19,7 +19,7 @@ def test_calc_Duncan_friction_angle():
     expected_Duncan_friction_angle = 38.1459 # [N]
 
     # Call the function
-    result = calc_Duncan_friction_angle(relative_density, unit_weight, max_depth, coeff, atmospheric_pressure)
+    result = calc_duncan_friction_angle(relative_density, unit_weight, max_depth, coeff, atmospheric_pressure)
 
     # Check if the result is correct
     print("test_calc_Duncan_friction_angle")
@@ -35,7 +35,7 @@ def test_calc_Alabatal_friction_angle():
 
     expected_Alabatal_friction_angle = 37.7928 #[N]
 
-    result = calc_Alabatal_friction_angle(relative_density, unit_weight, max_depth, atmospheric_pressure)
+    result = calc_albatal_friction_angle(relative_density, unit_weight, max_depth, atmospheric_pressure)
     print("test_calc_Alabatal_friction_angle")
     np.testing.assert_almost_equal(result,expected_Alabatal_friction_angle, decimal = 6)
 

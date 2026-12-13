@@ -1,13 +1,12 @@
-from bluedrop.mechanics_functions.general_geotech_funcs import (calc_consolidation_coeff, 
+from bluedrop.mechanics.geotech import (calc_consolidation_coeff, 
                                                  calc_dimensionless_velocity,
                                                  calc_cambridge_mean_eff_stress,
                                                  calc_white_failure_mean_eff_stress,
-                                                 calc_mohr_coulomb_su,calc_Jaky_at_rest)
+                                                 calc_mohr_coulomb_su,calc_jaky_at_rest)
 # Standard imports
 import numpy as np
 
 # Lib imports
-from bluedrop.general_functions.global_constants import GRAVITY_CONST
 
 def test_calc_consolidation_coeff():
     """
@@ -24,7 +23,7 @@ def test_calc_consolidation_coeff():
     expected_consolidation_coefficient = 0.008 # [m^2]
 
     # Call the function
-    result = calc_consolidation_coeff(diameter, t_50, T_50 = 0.6)
+    result = calc_consolidation_coeff(diameter, t_50, T_50=T_50)
 
     # Check if the result is correct
     print("test_calc_consolidation_coefficient")
@@ -128,7 +127,7 @@ def test_Jaky_at_rest():
     expected_Jaky = 0.47 #[kPa]
 
     # Call the function
-    result = calc_Jaky_at_rest(phi_prime)
+    result = calc_jaky_at_rest(phi_prime)
 
     # Check if the result is correct
     print("test_calc_white_failure_mean_eff_stress")

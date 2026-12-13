@@ -19,9 +19,9 @@ import numpy as np
 import pandas as pd
 
 from bluedrop.config import SurveyConfig, file_key
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
+from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 from bluedrop.io import find_recordings, load_calibration, load_tip
-from bluedrop.pipeline import NEEDS_REVIEW, PROCESSED, load_accel, load_sensors, process_file
+from bluedrop.pipeline import NEEDS_REVIEW, load_accel, load_sensors, process_file
 from bluedrop.processing.bearing import bearing_table
 
 
@@ -217,7 +217,7 @@ class SurveyResult:
                 if d.processed:
                     imp = d.impulse
                     depth = imp["displacement"].to_numpy()
-                    decel_g = imp["accel"].to_numpy() / GRAVITY_CONST + 1
+                    decel_g = imp["accel"].to_numpy() / GRAVITY + 1
                     row.update({"impact_time_s": w.impulse_start / SAMPLE_RATE_HZ,
                                 "fall_time_s": (w.impulse_start - w.release) / SAMPLE_RATE_HZ,
                                 "impulse_duration_s": (w.impulse_end - w.impulse_start) / SAMPLE_RATE_HZ,

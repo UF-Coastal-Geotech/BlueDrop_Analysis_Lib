@@ -1,5 +1,4 @@
 # Standard imports
-import numpy as np
 
 # Functions that characterize the soil are stored here
 

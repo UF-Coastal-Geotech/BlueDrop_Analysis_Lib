@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 import bluedrop as bd
-from bluedrop.general_functions.global_constants import GRAVITY_CONST as G
+from bluedrop.constants import GRAVITY as G
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RHO_WATER = 1020.0

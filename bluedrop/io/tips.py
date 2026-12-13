@@ -7,8 +7,8 @@ import os
 
 import pandas as pd
 
-from bluedrop.general_functions.global_constants import ALLOWED_TIP_TYPES_LIST
-from bluedrop.general_functions.helper_functions import convert_length_units, convert_mass_units
+from bluedrop.constants import TIP_TYPES
+from bluedrop.units import convert_length, convert_mass
 
 # Shipped with the package; pass another file to use your own
 DEFAULT_TIP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data",
@@ -43,8 +43,8 @@ def load_tip(unit, tip_type="cone", date="April_2024", file=DEFAULT_TIP_FILE):
     """
     Load the tip properties of a unit and convert them to SI units.
     """
-    if tip_type not in ALLOWED_TIP_TYPES_LIST:
-        raise ValueError(f"Tip type {tip_type} isn't one of {ALLOWED_TIP_TYPES_LIST}")
+    if tip_type not in TIP_TYPES:
+        raise ValueError(f"Tip type {tip_type} isn't one of {TIP_TYPES}")
     sheet = pd.read_excel(file, sheet_name=f"bluedrop_{unit}")
     col = f"{tip_type}_{date}"
     if col not in sheet.columns:
@@ -53,8 +53,8 @@ def load_tip(unit, tip_type="cone", date="April_2024", file=DEFAULT_TIP_FILE):
     properties = {}
     for name, unit_name, value in zip(sheet["Properties"], sheet["units"], sheet[col]):
         if name == "pffp_mass":
-            value = convert_mass_units(value, unit_name, "kg")
+            value = convert_mass(value, unit_name, "kg")
         elif name in LENGTH_PROPERTIES[tip_type]:
-            value = convert_length_units(value, unit_name, "m")
+            value = convert_length(value, unit_name, "m")
         properties[name] = value
     return Tip(tip_type=tip_type, date=date, properties=properties)

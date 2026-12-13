@@ -14,9 +14,9 @@ Contents:
    
    intro
    doc_pipeline
-   doc_mechanics_functions
+   doc_mechanics
+   doc_geometry
    doc_machine_learning
-   doc_general_functions
    
 Indices and tables
 ==================

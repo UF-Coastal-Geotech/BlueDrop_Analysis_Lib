@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from scipy.integrate import cumulative_trapezoid
 
-from bluedrop.general_functions.global_constants import GRAVITY_CONST, SAMPLE_RATE_HZ
+from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 
 
 def sample_times(num_samples):
@@ -42,7 +42,7 @@ def integrate_drop(accel_g, window, origin=0):
     # Same expression as sample_times so times are identical to processing the file on its own
     time_s = index / (SAMPLE_RATE_HZ * 60) * 60.0
 
-    accel = accel_g[rel] * GRAVITY_CONST - GRAVITY_CONST
+    accel = accel_g[rel] * GRAVITY - GRAVITY
     velocity = cumulative_trapezoid(accel, time_s, initial=0.0)
     displacement = cumulative_trapezoid(velocity, time_s, initial=0.0)
     release = pd.DataFrame({"Time": time_s, "accel": accel, "velocity": velocity,
@@ -78,5 +78,5 @@ def integration_residual(accel_g, window, still, origin=0):
     be zero. It measures the integration drift: a constant reading error of 0.01 g gives about 0.1 m/s per second
     of integration. `still` is relative to `origin` like the window.
     """
-    seg = (accel_g[window.release + origin:still + origin + 1] - 1.0) * GRAVITY_CONST
+    seg = (accel_g[window.release + origin:still + origin + 1] - 1.0) * GRAVITY
     return float(-np.trapezoid(seg, dx=1 / SAMPLE_RATE_HZ))

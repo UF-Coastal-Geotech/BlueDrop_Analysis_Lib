@@ -31,7 +31,7 @@ def test_plots(processed):
         assert len(plot_file(sensors, drops, x=x).axes) == 3
     assert len(plot_file(sensors, drops, interactive=True).data) == 8
     assert len(plot_drop(drops[0]).axes) == 2
-    assert len(plot_bearing(drops[0], "mantle").axes[0].lines) == 2  # qDyn and qsbc for k = 0.5
+    assert len(plot_bearing(drops[0], "mantle").axes[0].lines) == 2  # q_dyn and qsbc for k = 0.5
 
 
 def test_cli_process_and_review(tmp_path, capsys):

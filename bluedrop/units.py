@@ -1,7 +1,7 @@
 """Unit conversions."""
 
 
-def convert_length_units(val, input_unit, output_unit):
+def convert_length(val, input_unit, output_unit):
     # Purpose: Convert one length unit to another
     """
     Convert a length value from one unit to another.
@@ -48,7 +48,7 @@ def convert_length_units(val, input_unit, output_unit):
 
     return output_val
 
-def convert_mass_units(val, input_unit, output_unit):
+def convert_mass(val, input_unit, output_unit):
     # Purpose: Convert one mass unit to another
     """
     Convert a mass value from one unit to another.
