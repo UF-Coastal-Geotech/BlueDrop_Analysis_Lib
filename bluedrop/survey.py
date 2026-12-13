@@ -8,12 +8,21 @@ Processing a whole survey folder.
     result.drops_table()          # one row per drop
     result.files_table()          # one row per file with its status and reasons
     result.needs_review()         # files to look at by hand
-    result.save("outputs/brazos") # tables, per drop profiles and the config
+    result.save("outputs/brazos") # tables, per drop profiles, the config and the detections
+
+    # Later: reuse the stored drop windows, only new or changed files are detected again
+    result = bd.Survey(cfg).process(reuse="outputs/brazos")
 """
+
+DETECTIONS_FILE = "detections.json"
+DETECTIONS_FORMAT = 1
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import asdict
 import glob
+import json
 import os
 import shutil
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -21,7 +30,7 @@ import pandas as pd
 from bluedrop.config import SurveyConfig, file_key
 from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 from bluedrop.io import find_recordings, load_calibration, load_tip
-from bluedrop.pipeline import NEEDS_REVIEW, load_accel, load_sensors, process_file
+from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_accel, load_sensors, process_file, stored_no_drop
 from bluedrop.processing.bearing import bearing_table
 
 
@@ -58,18 +67,23 @@ class Survey:
         """The survey's files grouped into recordings (runs of files written back to back)."""
         return find_recordings(self.files())
 
-    def process_file(self, path, previous=None, following=None):
+    def process_file(self, path, previous=None, following=None, stored_detection=None):
         """
         Process one file, including the bearing capacity of each processed drop. `previous` and `following`
         are the paths of the files recorded directly before and after it, used as context for drops that cross
-        a file boundary.
+        a file boundary. `stored_detection` is the file's detection record from an earlier run.
         """
         cfg = self.config
+        if stored_detection is not None and not cfg.manual_drops_for(path):
+            # A stored file without drops doesn't need to be read again
+            result = stored_no_drop(path, stored_detection)
+            if result is not None:
+                return result
         context = [load_accel(p, self.calibration, cfg.accelerometers) if p else None for p in (previous, following)]
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
                               manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
-                              pressure_lag_s=cfg.pressure_lag_s)
+                              pressure_lag_s=cfg.pressure_lag_s, stored_detection=stored_detection)
         for drop in result.drops:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index, drop.medium)
             if not drop.processed:
@@ -97,7 +111,7 @@ class Survey:
                               recording[i + 1] if i + 1 < len(recording) else None))
         return tasks
 
-    def process(self, files=None, progress=None, workers=1, chunk_size=16):
+    def process(self, files=None, progress=None, workers=1, chunk_size=16, reuse=None, redetect=False):
         """
         Process the survey.
 
@@ -112,16 +126,28 @@ class Survey:
             Number of processes. 1 processes in this process; results are identical either way.
         chunk_size : int, optional
             Files per parallel task.
+        reuse : str or SurveyResult, optional
+            Detections of an earlier run: a folder written by `SurveyResult.save`, its detections.json, or a
+            SurveyResult. Files that are unchanged (same size and sample counters) keep their stored drop windows
+            and rejected peaks; integration, pressure, bearing capacity and status are recomputed with the current
+            settings. New or changed files are detected. Hand picked drops (`add_manual_drop`) still win. A
+            warning lists detection settings that differ from the stored ones.
+        redetect : bool, optional
+            Ignore `reuse` and detect every file again.
 
         Returns
         -------
         SurveyResult
         """
         tasks = self.tasks(files)
+        stored = {} if reuse is None or redetect else self._stored_detections(reuse)
+        tasks = [(path, prev, nxt, stored.get(os.path.basename(path))) for path, prev, nxt in tasks]
+        tasks = [(path, prev, nxt, record if record is not None and _unchanged(path, record) else None)
+                 for path, prev, nxt, record in tasks]
         results = {}
         if workers == 1:
-            for i, (path, prev, nxt) in enumerate(tasks, start=1):
-                results[path] = self.process_file(path, prev, nxt)
+            for i, (path, prev, nxt, record) in enumerate(tasks, start=1):
+                results[path] = self.process_file(path, prev, nxt, record)
                 if progress is not None:
                     progress(i, len(tasks), os.path.basename(path))
         else:
@@ -136,8 +162,25 @@ class Survey:
                         done += 1
                     if progress is not None:
                         progress(done, len(tasks), result.file)
-        ordered = [results[path] for path, _, _ in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
+        ordered = [results[t[0]] for t in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
         return SurveyResult(self.config, ordered)
+
+    def _stored_detections(self, reuse):
+        """{file name: detection record} from `reuse`, warning about settings that differ from the current ones."""
+        if isinstance(reuse, SurveyResult):
+            data = reuse.detections()
+        else:
+            path = os.path.join(reuse, DETECTIONS_FILE) if os.path.isdir(reuse) else reuse
+            with open(path) as f:
+                data = json.load(f)
+        if data.get("format", DETECTIONS_FORMAT) > DETECTIONS_FORMAT:
+            raise ValueError(f"Detections format {data['format']} is newer than this library supports")
+        current = detection_settings(self.config)
+        differ = [k for k in current if k != "bluedrop_version" and data.get("settings", {}).get(k) != current[k]]
+        if differ:
+            warnings.warn(f"Reusing detections made with different settings ({', '.join(differ)}); "
+                          f"use redetect=True to detect again", stacklevel=3)
+        return data.get("files", {})
 
     def load_signals(self, file):
         """Reload the calibrated sensors (with Time in s) of a file, e.g. for plotting."""
@@ -148,7 +191,19 @@ class Survey:
 def _process_chunk(config, tasks):
     """Worker for parallel processing: process consecutive files of a survey."""
     survey = Survey(SurveyConfig.from_dict(config))
-    return [survey.process_file(path, prev, nxt) for path, prev, nxt in tasks]
+    return [survey.process_file(path, prev, nxt, record) for path, prev, nxt, record in tasks]
+
+
+def detection_settings(config):
+    """Settings the detection depends on, stored with the detections."""
+    from bluedrop import __version__
+    return {"unit": config.unit, "calibration": config.calibration, "calibration_file": config.calibration_file,
+            "accelerometers": list(config.accelerometers), "detection": json.loads(json.dumps(asdict(config.detection))),
+            "bluedrop_version": __version__}
+
+
+def _unchanged(path, record):
+    return all(record.get(k) == v for k, v in file_identity(path).items())
 
 
 def summary_stats(prefix, values, depth, decel, out):
@@ -187,6 +242,18 @@ class SurveyResult:
                 return d
         raise KeyError(f"{file} has no drop {index}")
 
+    def detections(self):
+        """
+        Detection records of the files (windows, rejected peaks, detection reasons) with the settings they were
+        made with, as saved to detections.json. Files with hand picked drops or that couldn't be read aren't
+        included.
+        """
+        files = {}
+        for f in self.files:
+            if f.detection is not None:
+                files[f.file] = f.detection
+        return {"format": DETECTIONS_FORMAT, "settings": detection_settings(self.config), "files": files}
+
     def needs_review(self):
         """Names of the files that need to be looked at by hand."""
         return [f.file for f in self.files if f.status == NEEDS_REVIEW]
@@ -196,7 +263,8 @@ class SurveyResult:
         return pd.DataFrame([{"file": f.file, "status": f.status, "drops": len(f.drops),
                               "processed_drops": sum(d.processed for d in f.drops), "samples": f.num_samples,
                               "max_accel_g": f.max_accel_g, "max_pressure_kpa": f.max_pressure_kpa,
-                              "reasons": "; ".join(f.reasons), "path": f.path} for f in self.files])
+                              "reasons": "; ".join(f.reasons), "detection": f.detection_source, "path": f.path}
+                             for f in self.files])
 
     def drops_table(self):
         """
@@ -253,11 +321,14 @@ class SurveyResult:
 
     def save(self, output_dir):
         """
-        Save config.json, files.csv, drops.csv and one profile CSV per processed drop in `drops/`.
+        Save config.json, files.csv, drops.csv, detections.json (the drop windows of every file, with and
+        without drops, for `Survey.process(reuse=...)`) and one profile CSV per processed drop in `drops/`.
         Nothing is written to the data folder.
         """
         os.makedirs(os.path.join(output_dir, "drops"), exist_ok=True)
         self.config.save(os.path.join(output_dir, "config.json"))
+        with open(os.path.join(output_dir, DETECTIONS_FILE), "w") as f:
+            json.dump(self.detections(), f, indent=1)
         self.files_table().to_csv(os.path.join(output_dir, "files.csv"), index=False)
         self.drops_table().to_csv(os.path.join(output_dir, "drops.csv"), index=False)
         for f in self.files:

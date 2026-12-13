@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Stored detections: `SurveyResult.save` writes `detections.json` (drop windows, rejected peaks and detection reasons of every file, with and without drops, plus file size / sample counters and the detection settings); `Survey.process(reuse=folder_or_result, redetect=False)` and `bluedrop process --reuse` reuse them for unchanged files and recompute integration, pressure, bearing and status. Files stored without a drop aren't read. York River 12 June 2017: identical results, 58 s -> 13 s. `FileResult.detection` / `detection_source` (detected, stored, manual), files table column `detection`. `process_file(stored_detection=...)`; the detection stage is `pipeline._detect`.
 - Air / water classification of every drop from the reading at the end of the fall (`DropResult.medium`: air, water, air_then_water; `water_entry`, `air_fraction`; drops table columns `medium`, `air_fraction`). `SurveyConfig.drop_type="auto"` (new default) takes buoyancy and drag from it; `set_drop_type` still overrides.
 - Pore pressure correction (`bluedrop.processing.pressure`): filter lag (p + tau dp/dt) and Bernoulli suction at the filter (- 1/2 rho v^2 Cp, before the impact only), after Mumtaz (2018) with the coefficients fitted on 98 PRJ-2661 river drops (`tools/fit_pressure.py`: Cp = -0.39, tau = 77 ms; defaults -0.4 and 0.075 s in `SurveyConfig.pressure_cp` / `pressure_lag_s`). Each processed drop has a `pressure` profile (measured, corrected, excess pore pressure); the drops table has `pressure_at_impact_corrected_kpa` and `max_excess_pore_pressure_kpa`; saved drop profiles include the pressure columns. The correction (7-10 kPa at impact) is about the size of the measured excess pore pressure; it doesn't change bearing capacity.
 - `Examples/air_drops.ipynb`: processing beach (air) drops, with a check against the hand picked windows and published decelerations of Zenodo 22920058.
@@ -67,6 +68,8 @@
 - `pffpFile.get_tightest_sensor()`: the logic now lives inside `stitch_accelerometers()`.
 
 ### Fixed
+- `bluedrop process --drop-type` defaulted to water after the library default became auto.
+- No-drop files kept the "N acceleration drops but M pressure drops" note, which isn't used with the fall check.
 - `identify_calibration` added a fixed 10 point penalty when the probe was never still in the sampled files, so correct calibrations looked bad (all James River folders, FRF 2015-05-28 scored about 10). A missing check is now left out of the score, and 40 files are checked instead of 12 (12 missed impacts and rest periods). On the 49 downloaded folders no pick changed; the docstring says what scores to expect.
 - Pressure correction crashed when fewer than 40 samples of a drop were in its file (release in the previous file): the smoothing kernel is now never longer than the signal. Found by processing all downloaded data.
 - Invalid escape sequences in docstrings (SyntaxWarnings on import).

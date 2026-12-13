@@ -115,6 +115,8 @@ Lint: `ruff check .` (pyflakes rules).
   pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
 - Pore pressure is corrected for filter lag (tau = 75 ms) and Bernoulli suction (Cp = -0.4, before impact only),
   fitted with `python -m tools.fit_pressure`; per drop `drop.pressure`, drops table `max_excess_pore_pressure_kpa`.
+- `result.save(dir)` writes detections.json; `Survey(cfg).process(reuse=dir)` reuses windows of unchanged files
+  (`redetect=True` to detect again); results are identical and files without drops aren't read.
 - Drop confirmation: pressure derivative match, or pressure rising >= 4 kPa/s before the impact, or a fall through
   air >= 0.1 s; otherwise the peak is `rejected` (knocks, probe on its side) and the file isn't put up for review.
 - Each drop has `medium` (air / water / air_then_water) from the reading at the end of the fall; `drop_type="auto"`

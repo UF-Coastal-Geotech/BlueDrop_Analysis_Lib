@@ -73,7 +73,7 @@ def test_survey_process_and_save(tmp_path):
     assert (air.bearing["mantle"]["qDyn_mantle"] > water.bearing["mantle"]["qDyn_mantle"]).all()
 
     out = result.save(tmp_path / "out")
-    assert sorted(os.listdir(out)) == ["config.json", "drops", "drops.csv", "files.csv"]
+    assert sorted(os.listdir(out)) == ["config.json", "detections.json", "drops", "drops.csv", "files.csv"]
     assert sorted(os.listdir(tmp_path / "out" / "drops")) == ["bLog0D2F_drop1.csv", "bLog0D30_drop1.csv"]
     assert SurveyConfig.load(tmp_path / "out" / "config.json") == cfg
 

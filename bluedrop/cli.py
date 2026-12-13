@@ -35,10 +35,14 @@ def cmd_process(args):
                               k_factors=args.k_factors)
         if args.drag_coeff is not None:
             cfg.drag_coeff = args.drag_coeff
-    result = bd.Survey(cfg).process(workers=args.workers, progress=None if args.quiet else _progress)
+    result = bd.Survey(cfg).process(workers=args.workers, progress=None if args.quiet else _progress,
+                                    reuse=args.reuse, redetect=args.redetect)
     result.save(args.out)
     counts = result.files_table()["status"].value_counts()
     print(f"{len(result.files)} files: " + ", ".join(f"{n} {s}" for s, n in counts.items()))
+    if args.reuse and not args.redetect:
+        sources = result.files_table()["detection"].value_counts()
+        print("drop windows: " + ", ".join(f"{n} {s}" for s, n in sources.items()))
     print(f"{int(result.drops_table()['processed'].sum()) if len(result.drops_table()) else 0} drops processed")
     print(f"Results written to {args.out}")
 
@@ -82,12 +86,16 @@ def main(argv=None):
     p.add_argument("--calibration")
     p.add_argument("--tip-type", default="cone")
     p.add_argument("--tip-date", default="April_2024")
-    p.add_argument("--drop-type", default="water", choices=["water", "air"])
+    p.add_argument("--drop-type", default="auto", choices=["auto", "water", "air"],
+                   help="Buoyancy and drag: auto uses the medium detected from each fall")
     p.add_argument("--k-factors", type=float, nargs="+", default=[0.5])
     p.add_argument("--drag-coeff", type=float, default=None, help="Drag coefficient, default the provisional 0.38")
     p.add_argument("--out", required=True, help="Output folder")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--quiet", action="store_true", help="No progress bar")
+    p.add_argument("--reuse", help="Output folder of an earlier run: reuse its drop windows (detections.json), only "
+                                   "new or changed files are detected")
+    p.add_argument("--redetect", action="store_true", help="With --reuse: detect every file again")
     p.set_defaults(func=cmd_process)
 
     p = sub.add_parser("review", help="List the files of a processed survey that need review")

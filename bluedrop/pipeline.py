@@ -3,6 +3,7 @@ Processing one file from raw counts to drop profiles. Nothing is moved or printe
 the result so it can be reviewed later.
 """
 from dataclasses import dataclass, field
+import os
 
 import numpy as np
 import pandas as pd
@@ -13,6 +14,7 @@ from bluedrop.constants import SAMPLE_RATE_HZ
 from bluedrop.detection.common import DropWindow
 from bluedrop.io.calibration import calibrate
 from bluedrop.io.raw import UnreadableFileError, read_raw
+from bluedrop.io.recording import counter_range
 from bluedrop.processing.pressure import DEFAULT_PRESSURE_CP, DEFAULT_PRESSURE_LAG_S, drop_pressure
 from bluedrop.processing.integration import find_still_period, integrate_drop, integration_residual, sample_times
 from bluedrop.processing.stitch import stitch_accelerometers
@@ -111,6 +113,11 @@ class FileResult:
     accel : numpy.ndarray or None
         Stitched acceleration (g). Dropped by the survey like `sensors`.
     drops : list of DropResult
+    detection : dict or None
+        Record of the detection stage (windows, rejected peaks, detection reasons), saved to detections.json so
+        a later run can reuse it (`Survey.process(reuse=...)`).
+    detection_source : str or None
+        "detected", "stored" (reused from an earlier run) or "manual" (drops picked by hand).
     """
     file: str
     path: str
@@ -122,6 +129,8 @@ class FileResult:
     sensors: pd.DataFrame = None
     accel: np.ndarray = None
     drops: list = field(default_factory=list)
+    detection: dict = None
+    detection_source: str = None
 
     def drop_signals(self):
         """Remove the full sensor arrays, keeping the drops and summaries."""
@@ -155,85 +164,25 @@ def set_medium(drop, accel, origin=0):
     drop.water_entry = None if entry is None else entry - origin
 
 
-def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
-                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
-                 max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
-                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S):
+def _detect(result, accel, context, origin, pressure, detection):
     """
-    Read, calibrate, detect and integrate every drop in one file.
-
-    Parameters
-    ----------
-    path : str
-    calibration : Calibration
-    accelerometers : sequence of str, optional
-        Accelerometers used for the stitched acceleration.
-    detection : LegacyDetectionConfig, optional
-    manual_drops : sequence, optional
-        Hand picked drops (objects with release, impulse_start and impulse_end sample indices relative to the
-        file start). When given they replace detection for this file.
-    previous, following : numpy.ndarray, optional
-        Stitched acceleration of the files recorded directly before and after this one. Drops are still found
-        in this file only, but their release can be in the previous file and their impulse end in the next one.
-    max_integration_residual : float, optional
-        Drops whose integration residual (m/s) is larger are processed but the file is marked for review.
-    pressure_cp, pressure_lag_s : float, optional
-        Pore pressure correction (Bernoulli pressure coefficient and filter lag, see `processing.pressure`).
-
-    Returns
-    -------
-    FileResult
+    Detection stage of `process_file`: candidate drops with their windows (added to `result.drops`), detection
+    reasons (added to `result.reasons`). Returns (problems, number of unconfirmed peaks, no drop).
     """
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    try:
-        raw, sensors = load_sensors(path, calibration)
-    except UnreadableFileError as err:
-        return FileResult(file=name, path=path, status=UNREADABLE, reasons=[str(err)])
-
-    result = FileResult(file=name, path=path, status=NO_DROP, sensors=sensors)
-    if raw.trailing_bytes:
-        result.reasons.append(f"{raw.trailing_bytes} bytes of an incomplete last row ignored")
-
-    accel = stitch_accelerometers(sensors, list(accelerometers))
-    result.accel = accel
-    result.num_samples = raw.num_rows
-    result.max_accel_g = float(np.nanmax(accel))
-    result.max_pressure_kpa = float(np.nanmax(sensors["pore_pressure"]))
-
-    # Neighbouring files as context, `origin` is where this file starts in it
-    before = previous if previous is not None else np.empty(0)
-    after = following if following is not None else np.empty(0)
-    context = np.concatenate([before, accel, after])
-    origin = len(before)
-
-    if manual_drops:
-        for i, m in enumerate(sorted(manual_drops, key=lambda m: m.release), start=1):
-            segment = context[m.impulse_start + origin:m.impulse_end + origin]
-            peak = m.impulse_start + int(np.argmax(segment))
-            window = DropWindow(peak=peak, release=m.release, impulse_start=m.impulse_start,
-                                impulse_end=m.impulse_end, manual=True)
-            drop = DropResult(file=name, index=i, window=window)
-            set_medium(drop, context, origin)
-            drop.release, drop.impulse = integrate_drop(context, window, origin)
-            pressure = sensors["pore_pressure"].to_numpy()
-            still = find_still_period(accel, pressure, m.impulse_end)
-            if still is not None:
-                drop.integration_residual = integration_residual(context, window, still, origin)
-            drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
-            result.drops.append(drop)
-        result.status = PROCESSED
-        result.reasons.append("drops picked by hand")
-        return result
-    peaks, problems, unconfirmed = legacy.find_drop_peaks(accel, sensors["pore_pressure"].to_numpy(), detection)
+    name = result.file
+    peaks, problems, unconfirmed = legacy.find_drop_peaks(accel, pressure, detection)
     result.reasons.extend(problems)
     if len(peaks) == 0 and len(unconfirmed) == 0 and (not problems or np.nanmax(accel) < detection.min_peak_g):
         # Without an acceleration peak large enough to be an impact there's no drop, even if the pressure
         # changed (e.g. the probe was lowered or raised). The pressure reason stays in `reasons`.
-        return result
+        if detection.fall_pressure_rate_kpa_s is not None:
+            # The count comparison with pressure derivative peaks isn't used with the fall check
+            result.reasons[:] = [r for r in result.reasons if "pressure drops" not in r]
+            problems[:] = [p for p in problems if "pressure drops" not in p]
+        return problems, 0, True
 
     # Unconfirmed peaks are listed as candidate drops so a reviewer can see where they are, but they aren't
     # processed automatically
-    pressure = sensors["pore_pressure"].to_numpy()
     # A peak without a matching pressure drop is still a drop when the probe fell through air (no pressure signal)
     # or the pressure rose before its impact (long falls, where the pressure derivative peak can be seconds before
     # the impact). With the fall check on, a peak with neither isn't a drop (knocks on deck, the probe laid down,
@@ -286,6 +235,144 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                 message = f"pressure rose {rise:.0f} kPa {where} without an acceleration peak"
                 problems.append(message)
                 result.reasons.append(message)
+
+    return problems, still_unconfirmed, False
+
+
+def detection_record(result, problems, still_unconfirmed, no_drop):
+    """JSON-able record of the detection stage of a file, see `restore_detection`."""
+    return {"no_drop": bool(no_drop), "reasons": list(result.reasons), "problems": list(problems),
+            "still_unconfirmed": int(still_unconfirmed),
+            "drops": [{"peak": _int(d.window.peak), "release": _int(d.window.release),
+                       "impulse_start": _int(d.window.impulse_start), "impulse_end": _int(d.window.impulse_end),
+                       "problems": list(d.window.problems), "rejected": d.rejected} for d in result.drops]}
+
+
+def file_identity(path):
+    """Size and first / last sample counter of a raw file, to notice when a stored detection is out of date."""
+    first, last, _ = counter_range(path)
+    return {"size": os.path.getsize(path), "count_first": first, "count_last": last}
+
+
+def _int(value):
+    return None if value is None else int(value)
+
+
+def stored_no_drop(path, record):
+    """
+    FileResult of a file whose stored detection found no drop, without reading the file. None when the record
+    has drops or problems (the file has to be read and processed).
+    """
+    if not record.get("no_drop") and (record["drops"] or record["problems"]):
+        return None
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    return FileResult(file=name, path=path, status=NO_DROP, reasons=record["file_reasons"] + record["reasons"],
+                      num_samples=record["num_samples"], max_accel_g=record["max_accel_g"],
+                      max_pressure_kpa=record["max_pressure_kpa"], detection=record, detection_source="stored")
+
+
+def restore_detection(result, record, context, origin):
+    """Detection stage from a stored record (`detection_record`) instead of detecting again."""
+    result.reasons.extend(record["reasons"])
+    for i, w in enumerate(record["drops"], start=1):
+        window = DropWindow(peak=w["peak"], release=w["release"], impulse_start=w["impulse_start"],
+                            impulse_end=w["impulse_end"], problems=list(w["problems"]))
+        drop = DropResult(file=result.file, index=i, window=window, rejected=w["rejected"])
+        set_medium(drop, context, origin)
+        result.drops.append(drop)
+    return list(record["problems"]), record["still_unconfirmed"], record["no_drop"]
+
+
+def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
+                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
+                 max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
+                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None):
+    """
+    Read, calibrate, detect and integrate every drop in one file.
+
+    Parameters
+    ----------
+    path : str
+    calibration : Calibration
+    accelerometers : sequence of str, optional
+        Accelerometers used for the stitched acceleration.
+    detection : LegacyDetectionConfig, optional
+    manual_drops : sequence, optional
+        Hand picked drops (objects with release, impulse_start and impulse_end sample indices relative to the
+        file start). When given they replace detection for this file.
+    previous, following : numpy.ndarray, optional
+        Stitched acceleration of the files recorded directly before and after this one. Drops are still found
+        in this file only, but their release can be in the previous file and their impulse end in the next one.
+    max_integration_residual : float, optional
+        Drops whose integration residual (m/s) is larger are processed but the file is marked for review.
+    pressure_cp, pressure_lag_s : float, optional
+        Pore pressure correction (Bernoulli pressure coefficient and filter lag, see `processing.pressure`).
+    stored_detection : dict, optional
+        Detection record of this file from an earlier run (`FileResult.detection`): its windows are used instead
+        of detecting again; integration, pressure and status are recomputed.
+
+    Returns
+    -------
+    FileResult
+    """
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    try:
+        raw, sensors = load_sensors(path, calibration)
+    except UnreadableFileError as err:
+        return FileResult(file=name, path=path, status=UNREADABLE, reasons=[str(err)])
+
+    result = FileResult(file=name, path=path, status=NO_DROP, sensors=sensors)
+    if raw.trailing_bytes:
+        result.reasons.append(f"{raw.trailing_bytes} bytes of an incomplete last row ignored")
+
+    accel = stitch_accelerometers(sensors, list(accelerometers))
+    result.accel = accel
+    result.num_samples = raw.num_rows
+    result.max_accel_g = float(np.nanmax(accel))
+    result.max_pressure_kpa = float(np.nanmax(sensors["pore_pressure"]))
+
+    # Neighbouring files as context, `origin` is where this file starts in it
+    before = previous if previous is not None else np.empty(0)
+    after = following if following is not None else np.empty(0)
+    context = np.concatenate([before, accel, after])
+    origin = len(before)
+
+    if manual_drops:
+        for i, m in enumerate(sorted(manual_drops, key=lambda m: m.release), start=1):
+            segment = context[m.impulse_start + origin:m.impulse_end + origin]
+            peak = m.impulse_start + int(np.argmax(segment))
+            window = DropWindow(peak=peak, release=m.release, impulse_start=m.impulse_start,
+                                impulse_end=m.impulse_end, manual=True)
+            drop = DropResult(file=name, index=i, window=window)
+            set_medium(drop, context, origin)
+            drop.release, drop.impulse = integrate_drop(context, window, origin)
+            pressure = sensors["pore_pressure"].to_numpy()
+            still = find_still_period(accel, pressure, m.impulse_end)
+            if still is not None:
+                drop.integration_residual = integration_residual(context, window, still, origin)
+            drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
+            result.drops.append(drop)
+        result.status = PROCESSED
+        result.detection_source = "manual"
+        result.reasons.append("drops picked by hand")
+        return result
+    pressure = sensors["pore_pressure"].to_numpy()
+    if stored_detection is None:
+        file_reasons = list(result.reasons)
+        del result.reasons[:]
+        problems, still_unconfirmed, no_drop = _detect(result, accel, context, origin, pressure, detection)
+        result.detection = {**file_identity(path), "num_samples": result.num_samples,
+                            "max_accel_g": result.max_accel_g, "max_pressure_kpa": result.max_pressure_kpa,
+                            "file_reasons": file_reasons,
+                            **detection_record(result, problems, still_unconfirmed, no_drop)}
+        result.reasons[:0] = file_reasons
+        result.detection_source = "detected"
+    else:
+        problems, still_unconfirmed, no_drop = restore_detection(result, stored_detection, context, origin)
+        result.detection = stored_detection
+        result.detection_source = "stored"
+    if no_drop:
+        return result
 
     # Drops with a complete window are processed even when the file needs review, so only the uncertain parts
     # have to be looked at again

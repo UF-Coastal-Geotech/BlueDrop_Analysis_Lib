@@ -247,6 +247,30 @@ and the excess pore pressure (corrected pressure minus the hydrostatic pressure 
 the impact start plus $rho g z$) in its profile; the drops table has the corrected
 pressure at the impact and the maximum excess pore pressure.
 
+== Stored detections
+
+`result.save(folder)` writes `detections.json` next to the tables: for every
+file, with or without drops, the drop windows, rejected peaks and detection
+reasons, the file's size and first and last sample counter, and the settings the
+detection used (unit, calibration, accelerometers, detection settings, library
+version). A later run can reuse them:
+
+```python
+result = bd.Survey(cfg).process(reuse="outputs/brazos")       # or reuse=result
+result = bd.Survey(cfg).process(reuse="outputs/brazos", redetect=True)
+```
+
+Unchanged files keep their stored windows; integration, pressure correction,
+bearing capacity and status are recomputed with the current settings, so a new
+drag coefficient, k factor or tip doesn't need detection again. A file whose
+size or counters changed, or that is new, is detected. A file stored without a
+drop isn't read at all. Hand picked drops still win. When the stored detection
+settings differ from the current ones a warning lists them; `redetect=True`
+detects everything again. On the York River survey of 12 June 2017 (582 files)
+reuse gives identical results in 13 s instead of 58 s (5.5 s instead of 22 s
+with 8 workers). From the command line: `bluedrop process ... --reuse
+outputs/brazos`.
+
 == Reprocessing
 
 Every result folder holds the `config.json` it was produced with, so after a
