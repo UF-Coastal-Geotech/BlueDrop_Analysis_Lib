@@ -54,27 +54,53 @@ def rest_mask(counts, window=400, floor_factor=2.0):
     return std <= floor_factor * floor
 
 
-def score_calibration(counts, calibration, still=None):
+def score_calibration(counts, calibration, still=None, rows=None):
     """
     Agreement checks of one calibration ({sensor: (offset, scale)}) on raw counts (rows x 10). `still` is the rest
-    mask (`rest_mask`), computed from the counts when not given.
+    mask (`rest_mask`), computed from the counts when not given. `rows` ({"low", "impact", "rest"}: row indices)
+    limits each check to the rows it needs (`check_rows`); by default every row is used.
     """
-    a = {short: (counts[:, RAW_COLUMNS.index(name)] + calibration[name][0]) / calibration[name][1]
-         for short, name in SENSORS.items()}
+    still = rest_mask(counts) if still is None else still
+    if rows is None:
+        everything = np.arange(len(counts))
+        rows = {"low": everything, "impact": everything, "rest": np.flatnonzero(still)}
+
+    def convert(index, keys):
+        return {k: (counts[index, RAW_COLUMNS.index(SENSORS[k])] + calibration[SENSORS[k]][0]) / calibration[SENSORS[k]][1]
+                for k in keys}
+
     res = {}
+    a = convert(rows["low"], ["2g", "18g", "50g", "200g", "250g"])
     low = np.abs(a["2g"]) < 1.5
     for k in ["18g", "50g", "200g", "250g"]:
-        res[f"{k}-2g"] = np.median(a[k][low] - a["2g"][low]) if low.sum() > 1000 else np.nan
+        res[f"{k}-2g"] = np.median(a[k][low] - a["2g"][low]) if low.sum() > rows.get("low_min", 1000) else np.nan
+    a = convert(rows["impact"], ["18g", "50g", "250g"])
     impact = (np.abs(a["18g"]) > 3) & (np.abs(a["18g"]) < 15)
     for k in ["50g", "250g"]:
         res[f"{k}/18g"] = np.median(a[k][impact] / a["18g"][impact]) if impact.sum() > 50 else np.nan
-    still = rest_mask(counts) if still is None else still
+    a = convert(rows["rest"], ["2g", "x", "y"])
     magnitude = np.sqrt(a["2g"] ** 2 + a["x"] ** 2 + a["y"] ** 2)
-    res["g_at_rest"] = np.median(magnitude[still]) if still.sum() > 2000 else np.nan
+    res["g_at_rest"] = np.median(magnitude) if len(magnitude) > rows.get("rest_min", 2000) else np.nan
     res["badness"] = (sum(abs(res[f"{k}-2g"]) for k in ["18g", "50g", "250g"])
                       + 10 * sum(abs(res[f"{k}/18g"] - 1) for k in ["50g", "250g"] if np.isfinite(res[f"{k}/18g"]))
                       + 10 * (abs(res["g_at_rest"] - 1) if np.isfinite(res["g_at_rest"]) else 0))
     return res
+
+
+def check_rows(counts, still, step=10, impact_margin_counts=200_000):
+    """
+    The rows each check needs, the same for every calibration: every `step`-th row for the sensor offsets (a
+    median), every `step`-th rest row for the magnitude at rest, and for the impact ratios every row where the raw
+    18g reading is more than `impact_margin_counts` from its typical value (about 1.2-1.6 g with the 18g scales of
+    all calibrations, a superset of each calibration's 3-15 g range). Thresholds on the counts of rows scale with
+    `step`.
+    """
+    col = RAW_COLUMNS.index(SENSORS["18g"])
+    sparse = np.arange(0, len(counts), step)
+    typical = np.median(counts[sparse, col])
+    return {"low": sparse, "low_min": 1000 // step,
+            "impact": np.flatnonzero(np.abs(counts[:, col] - typical) > impact_margin_counts),
+            "rest": np.flatnonzero(still)[::step], "rest_min": 2000 // step}
 
 
 def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE, num_files=40):
@@ -112,6 +138,7 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
     files = files[::max(1, len(files) // num_files)][:num_files]
     counts = np.vstack([read_raw(f).counts.astype(float) for f in files])
     still = rest_mask(counts)
-    rows = [{"calibration": name, **score_calibration(counts, cal, still)}
+    subsets = check_rows(counts, still)
+    rows = [{"calibration": name, **score_calibration(counts, cal, still, subsets)}
             for name, cal in all_calibrations(calibration_file).items()]
     return pd.DataFrame(rows).set_index("calibration").sort_values("badness")
