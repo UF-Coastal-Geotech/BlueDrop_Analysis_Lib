@@ -71,7 +71,7 @@ class Survey:
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
                               pressure_lag_s=cfg.pressure_lag_s)
         for drop in result.drops:
-            drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index)
+            drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index, drop.medium)
             if not drop.processed:
                 continue
             for area in cfg.area_types:
@@ -210,7 +210,8 @@ class SurveyResult:
             for d in f.drops:
                 w = d.window
                 row = {"file": f.file, "drop": d.index, "file_status": f.status, "processed": d.processed,
-                       "manual": w.manual, "drop_type": d.drop_type, "drop_type_source": d.drop_type_source,
+                       "manual": w.manual, "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
+                    "drop_type_source": d.drop_type_source,
                        "drag_coeff": self.config.drag_coeff,
                        "release_index": w.release, "impulse_start_index": w.impulse_start,
                        "impulse_end_index": w.impulse_end, "peak_index": w.peak,

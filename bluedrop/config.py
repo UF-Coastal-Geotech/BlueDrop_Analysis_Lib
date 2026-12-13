@@ -17,6 +17,7 @@ from bluedrop.io.tips import DEFAULT_TIP_FILE
 
 CONFIG_VERSION = 1
 DROP_TYPES = ("water", "air")
+SURVEY_DROP_TYPES = ("auto",) + DROP_TYPES
 
 # Provisional drag coefficient of the BlueDrop with the cone tip, fitted to the free fall through water of 97
 # PRJ-2661 BlueDrop 3 drops (Colorado and Guadalupe rivers) and Mouth_1. It includes the effect of the rope, which
@@ -67,8 +68,9 @@ class SurveyConfig:
         Survey name, defaults to the folder name.
     tip_type, tip_date : str
         Tip column `<tip_type>_<tip_date>` of the tip spreadsheet.
-    drop_type : {"water", "air"}
-        Drop type for drops without an override.
+    drop_type : {"auto", "water", "air"}
+        Drop type (buoyancy and drag) for drops without an override. "auto" uses the medium detected from the
+        fall: "air" for falls through air only, "water" for falls in water and falls released above the water.
     accelerometers : list of str
         Accelerometers used for the stitched acceleration.
     area_types : list of str
@@ -106,7 +108,7 @@ class SurveyConfig:
     name: str = ""
     tip_type: str = "cone"
     tip_date: str = "April_2024"
-    drop_type: str = "water"
+    drop_type: str = "auto"
     accelerometers: list = field(default_factory=lambda: ["2g_accel", "18g_accel", "50g_accel", "250g_accel"])
     area_types: list = field(default_factory=lambda: ["mantle", "projected"])
     strain_rate_correction: str = "log"
@@ -129,8 +131,8 @@ class SurveyConfig:
     def __post_init__(self):
         if not self.name:
             self.name = os.path.basename(os.path.normpath(self.data_dir))
-        if self.drop_type not in DROP_TYPES:
-            raise ValueError(f"drop_type must be one of {DROP_TYPES}")
+        if self.drop_type not in SURVEY_DROP_TYPES:
+            raise ValueError(f"drop_type must be one of {SURVEY_DROP_TYPES}")
 
     # ---------- Overrides and manual drops ----------
 
@@ -141,9 +143,10 @@ class SurveyConfig:
         cfg.set_drop_type("air")                              # whole survey
         cfg.set_drop_type("water", files=["bLog04FC"])         # files
         cfg.set_drop_type("air", file="bLog0595", drop=2)     # one drop
+        cfg.set_drop_type("auto", files=["bLog04FC"])          # back to the detected medium
         """
-        if drop_type not in DROP_TYPES:
-            raise ValueError(f"drop_type must be one of {DROP_TYPES}")
+        if drop_type not in SURVEY_DROP_TYPES:
+            raise ValueError(f"drop_type must be one of {SURVEY_DROP_TYPES}")
         if files is None and file is None:
             self.drop_type = drop_type
             return
@@ -154,16 +157,29 @@ class SurveyConfig:
             self.drop_type_overrides = [o for o in self.drop_type_overrides if (o.file, o.drop) != (key, drop)]
             self.drop_type_overrides.append(DropTypeOverride(drop_type, key, drop))
 
-    def drop_type_for(self, file, drop):
-        """Drop type and where it came from ("survey", "file override" or "drop override")."""
+    def drop_type_for(self, file, drop, medium=None):
+        """
+        Drop type ("water" or "air") and where it came from ("drop override", "file override", "survey",
+        "detected", or "default" when the type is "auto" and the medium wasn't detected). `medium` is the
+        detected medium of the drop (`DropResult.medium`).
+        """
         key = file_key(file)
+        found = None
         for o in self.drop_type_overrides:
             if o.file == key and o.drop == drop:
-                return o.drop_type, "drop override"
-        for o in self.drop_type_overrides:
-            if o.file == key and o.drop is None:
-                return o.drop_type, "file override"
-        return self.drop_type, "survey"
+                found = o.drop_type, "drop override"
+                break
+        else:
+            for o in self.drop_type_overrides:
+                if o.file == key and o.drop is None:
+                    found = o.drop_type, "file override"
+                    break
+        drop_type, source = found or (self.drop_type, "survey")
+        if drop_type != "auto":
+            return drop_type, source
+        if medium is None:
+            return "water", "default"
+        return ("air" if medium == "air" else "water"), "detected"
 
     def add_manual_drop(self, file, release, impulse_start, impulse_end):
         """Add a hand picked drop (sample indices from the start of the file)."""

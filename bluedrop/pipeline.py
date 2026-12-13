@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 
 from bluedrop.detection import legacy
+from bluedrop.detection.phases import classify_medium
+from bluedrop.constants import SAMPLE_RATE_HZ
 from bluedrop.detection.common import DropWindow
 from bluedrop.io.calibration import calibrate
 from bluedrop.io.raw import UnreadableFileError, read_raw
@@ -39,8 +41,16 @@ class DropResult:
         Sample indices of the release and impulse.
     release, impulse : pandas.DataFrame or None
         Integrated profiles from release and from impulse start (see `integrate_drop`), None if not processed.
+    medium : str or None
+        Medium of the fall detected from the acceleration: "air", "water" or "air_then_water" (released above the
+        water). None when the release or impact start wasn't found.
+    water_entry : int or None
+        Sample of the water entry (air_then_water), relative to the file start.
+    air_fraction : float or None
+        Fraction of the fall in air.
     drop_type, drop_type_source : str
-        "water" or "air", and where it came from. Set by the survey.
+        "water" or "air" used for buoyancy and drag, and where it came from ("detected", "survey", "file
+        override", "drop override"). Set by the survey.
     bearing : dict
         Bearing table (see `bearing_table`) per area type. Set by the survey.
     integration_residual : float or None
@@ -55,6 +65,9 @@ class DropResult:
     window: DropWindow
     release: pd.DataFrame = None
     impulse: pd.DataFrame = None
+    medium: str = None
+    water_entry: int = None
+    air_fraction: float = None
     drop_type: str = None
     drop_type_source: str = None
     bearing: dict = field(default_factory=dict)
@@ -130,6 +143,15 @@ def load_accel(path, calibration, accelerometers):
     return stitch_accelerometers(sensors, list(accelerometers))
 
 
+def set_medium(drop, accel, origin=0):
+    """Classify the medium of a drop's fall (`classify_medium`); `accel` may include neighbouring files."""
+    w = drop.window
+    if w.release is None or w.impulse_start is None or w.release >= w.impulse_start:
+        return
+    drop.medium, entry, drop.air_fraction = classify_medium(accel, w.release + origin, w.impulse_start + origin)
+    drop.water_entry = None if entry is None else entry - origin
+
+
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                  detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
@@ -188,6 +210,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
             window = DropWindow(peak=peak, release=m.release, impulse_start=m.impulse_start,
                                 impulse_end=m.impulse_end, manual=True)
             drop = DropResult(file=name, index=i, window=window)
+            set_medium(drop, context, origin)
             drop.release, drop.impulse = integrate_drop(context, window, origin)
             pressure = sensors["pore_pressure"].to_numpy()
             still = find_still_period(accel, pressure, m.impulse_end)
@@ -207,12 +230,28 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
 
     # Unconfirmed peaks are listed as candidate drops so a reviewer can see where they are, but they aren't
     # processed automatically
+    # A peak without a pressure drop is accepted when the probe fell through air, where there's no pressure signal
     candidates = sorted([(int(p), True) for p in peaks] + [(int(p), False) for p in unconfirmed])
+    still_unconfirmed = 0
     for i, (peak, confirmed) in enumerate(candidates, start=1):
         window = legacy.find_window(context, peak + origin, detection, origin)
-        if not confirmed:
+        drop = DropResult(file=name, index=i, window=window)
+        set_medium(drop, context, origin)
+        air_fall_s = (window.impulse_start - window.release) / SAMPLE_RATE_HZ if drop.medium == "air" else 0
+        if not confirmed and air_fall_s < detection.air_drop_min_fall_s:
             window.problems.insert(0, "no matching pressure drop")
-        result.drops.append(DropResult(file=name, index=i, window=window))
+            still_unconfirmed += 1
+        result.drops.append(drop)
+    # Pressure checks only mean something for drops in water: drop them when every unconfirmed peak was an air
+    # drop, and the drop count comparison when every drop was in air
+    dropped = []
+    if unconfirmed.size and not still_unconfirmed:
+        dropped.append("without a pressure drop")
+    if result.drops and all(d.medium == "air" for d in result.drops):
+        dropped.append("pressure drops")
+    for text in dropped:
+        result.reasons[:] = [r for r in result.reasons if text not in r]
+        problems[:] = [p for p in problems if text not in p]
 
     # Drops with a complete window are processed even when the file needs review, so only the uncertain parts
     # have to be looked at again
@@ -241,6 +280,6 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         if drop.processed:
             drop.pressure = drop_pressure(pressure, drop, cp=pressure_cp, lag_s=pressure_lag_s)
 
-    complete = all(d.processed for d in result.drops) and len(unconfirmed) == 0
+    complete = all(d.processed for d in result.drops) and still_unconfirmed == 0
     result.status = PROCESSED if complete and not problems else NEEDS_REVIEW
     return result

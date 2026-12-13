@@ -30,6 +30,9 @@ class LegacyDetectionConfig:
     Tolerances of the original detector, in its original units (minutes, g, kPa).
     """
     use_pore_pressure: bool = True
+    # A peak without a pressure drop is still a drop when its fall was in air (no water column, so no pressure
+    # signal) for at least this long (s)
+    air_drop_min_fall_s: float = 0.1
     # Pore pressure above this (kPa) turns on the pressure check
     pressure_check_min_kpa: float = 0.5
     # Peak acceleration threshold: a fraction of the file's max acceleration, at least `min_peak_g`

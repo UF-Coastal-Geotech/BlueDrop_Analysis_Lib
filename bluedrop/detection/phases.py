@@ -44,10 +44,11 @@ class PhaseDetectionConfig:
     # Longest impact (s) after the peak before giving up on the end, and the reading below which it has ended
     max_impact_s: float = 1.0
     end_below_g: float = 1.05
-    # Free fall in air reads about 0 g, in water at least the buoyancy fraction (~0.33 g)
+    # Free fall in air reads about 0 g (air drag is negligible), in water at least the buoyancy fraction (~0.33 g)
+    # plus drag. The medium at the impact is decided from the median reading over the end of the fall.
     air_below_g: float = 0.15
     water_entry_above_g: float = 0.25
-    water_entry_min_duration_s: float = 0.01
+    medium_end_s: float = 0.02
 
 
 @dataclass
@@ -155,22 +156,27 @@ def find_impact_end(accel, impact_start, release, peak, config):
     return int(peak + below[0])
 
 
-def classify_medium(accel, release, impact_start, config):
+def classify_medium(accel, release, impact_start, config=PhaseDetectionConfig()):
     """
-    "air", "water" or "air_then_water" from the free fall level, and the sample of the water entry.
+    Medium of the fall from release to impact: "air", "water" or "air_then_water" (released above the water), the
+    sample of the water entry (air_then_water only) and the fraction of the fall in air.
+
+    The medium at the impact comes from the median reading over the last `medium_end_s` of the fall (about 0 g
+    in air, above `water_entry_above_g` in water); the water entry is the end of the last stretch in air. On
+    data with a known medium (560 beach and 180 river and estuary drops) this agrees with the pressure rise during
+    the fall for all drops.
     """
-    fall = accel[release + 1:impact_start]
+    fall = np.asarray(accel[release + 1:impact_start])
     if len(fall) == 0:
         return None, None, None
     in_air = fall < config.air_below_g
     air_fraction = float(np.mean(in_air))
+    end = fall[-max(_seconds(config.medium_end_s), 1):]
+    impact_in_water = np.median(end) > config.water_entry_above_g
     if air_fraction < 0.02:
         return "water", None, air_fraction
-    # Water entry: after the last stretch in air, the reading stays above the buoyancy level
-    last_air = np.where(in_air)[0][-1]
-    after = fall[last_air + 1:]
-    n = _seconds(config.water_entry_min_duration_s)
-    if len(after) >= n and np.all(after[:n] > config.water_entry_above_g):
+    if impact_in_water:
+        last_air = np.where(in_air)[0][-1]
         return "air_then_water", int(release + 1 + last_air + 1), air_fraction
     return "air", None, air_fraction
 

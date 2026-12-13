@@ -13,7 +13,7 @@ import bluedrop as bd
 
 cfg = bd.SurveyConfig(data_dir="BD 3 Brazos River July 19 bin files",
                       unit=3, calibration="Texas_2018", k_factors=[0.5, 1.0])
-cfg.set_drop_type("air", files=["bLog04FC"])   # per file or per drop
+cfg.set_drop_type("air", files=["bLog04FC"])   # only to override the detected medium
 result = bd.Survey(cfg).process(workers=8)
 result.save("outputs/brazos")
 ```
@@ -106,6 +106,11 @@ baseline. Its tolerances are in the original units (minutes, g, kPa).
   the pressure smoothed over 2,500 samples is searched for peaks above 12 times
   the maximum smoothed pressure, at least 4.8 s apart. An acceleration peak is
   confirmed by a pressure peak within 1.2 s.
++ *Air drops.* A peak without a pressure match is still a drop when the probe
+  fell through air for at least 0.1 s (see Air or water below): out of the
+  water there is no pressure signal to match. When every drop of a file fell
+  through air, the comparison of the drop counts from acceleration and pressure
+  is skipped too, since the pressure derivative only finds noise.
 + *Impact end.* The second sample after the peak where the acceleration is below
   1.05 g.
 + *Impact start.* The first sample before the peak where the jerk of the
@@ -113,6 +118,35 @@ baseline. Its tolerances are in the original units (minutes, g, kPa).
   acceleration, searched up to 0.3 s before the peak.
 + *Release.* The last sample between 0.95 and 1.15 g before the free fall
   closest to the peak (a dip of the reading below 0.4 g).
+
+== Air or water
+
+Each drop's fall (release to impact start) is classified from the stitched
+reading: in air the probe is in free fall and reads about 0 g (air drag is
+negligible), in water it reads at least the buoyancy fraction (about 0.33 g)
+plus drag. The medium at the impact is the median reading over the last 20 ms of
+the fall: above 0.25 g is water. A fall that starts below 0.15 g and ends in
+water was released above the water surface (`air_then_water`); the water entry
+is the end of the last stretch in air.
+
+On data with a known medium this separates cleanly: beach drops read 0.0 g at
+the impact (10th to 90th percentile), river and estuary drops 0.3--1.6 g. Every
+apparent error checked was either a labelling error (DUNEX "beach transect"
+folders contain nearshore drops, with a pressure rise of 28--78 kPa during the
+fall), a real air drop (Brazos bLog04FC--04FE, on the bank) or a drop whose
+release point was wrong. The pressure rise during the fall is not used: swash
+drops in a few centimetres of water barely change it, and on a rope the probe is
+often lowered before it is released.
+
+With `drop_type="auto"` (the default) the drop type used for buoyancy and drag is
+"air" for falls through air only and "water" otherwise; `set_drop_type` overrides
+it for a survey, file or drop. The drops table has `medium`, `air_fraction`,
+`drop_type` and `drop_type_source`.
+
+On the 44 downloaded folders that were processed before and after (8,000 files),
+accepting air drops without a pressure match lowered the files for review from
+958 to 869 and raised the processed drops from 2,485 to 2,605; all 85 BD3 drops
+at DUNEX 2021, which all needed review before, are processed.
 
 == Integration to velocity and depth
 

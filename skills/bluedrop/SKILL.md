@@ -115,6 +115,9 @@ Lint: `ruff check .` (pyflakes rules).
   pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
 - Pore pressure is corrected for filter lag (tau = 75 ms) and Bernoulli suction (Cp = -0.4, before impact only),
   fitted with `python -m tools.fit_pressure`; per drop `drop.pressure`, drops table `max_excess_pore_pressure_kpa`.
+- Each drop has `medium` (air / water / air_then_water) from the reading at the end of the fall; `drop_type="auto"`
+  (default) uses it, air drops don't need a pressure match. `identify_calibration` scores < ~0.7 are good; NaN checks
+  (never still, no impacts) are left out of the score.
 - q_sbc columns: `qsbc_<area[:4]>_<k>` for `log`, `qsbc_<area[:4]>_<type>_<k>` for `Brilli`, `invHyperSin`,
   `powerLaw`. No strain rate correction (f_SR = 1) where velocity <= 0.
 - Theory, equations and verified references (Albatal 2020, Jaber & Stark 2023, Brilli 2023, Jamiolkowski 2003,
