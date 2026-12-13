@@ -13,6 +13,7 @@ in that file; a range (dissipation tests, station file ranges) means at least on
 import argparse
 import os
 import re
+import time
 from dataclasses import dataclass
 
 import pandas as pd
@@ -184,7 +185,10 @@ def check_all(workers=8, detection=None):
         for folder in sorted({e.folder for e in entries}):
             if not os.path.isdir(folder):
                 continue
+            t = time.perf_counter()
             result, calibration = process(folder, workers, detection)
+            print(f"{time.strftime('%H:%M:%S')}  log {os.path.relpath(folder, DATA)[-60:]}: {len(result.files)} files "
+                  f"({calibration}) in {time.perf_counter() - t:.0f} s", flush=True)
             table = compare([e for e in entries if e.folder == folder], result)
             table.insert(0, "survey", os.path.relpath(folder, DATA))
             table.insert(1, "calibration", calibration)

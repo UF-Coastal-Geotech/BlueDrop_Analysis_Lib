@@ -32,6 +32,10 @@ checked.
   the release at the end of the last quiet held period (at least 0.2 s, ending
   within 1 s of the free fall) before the fall, and the impact end where the
   reading falls back below 1.05 g. The release always comes before the impact.
+  A free fall has to stay below 0.6 g for at least 50 ms (a one sample dip at
+  the impact onset made the release land at the impact, with an impact velocity
+  of 0 m/s); a probe held but moving on the rope (no quiet period) is released
+  at the last sample at about 1 g (at least 0.8 g) before the free fall.
   The medium of the fall (air, water, released above the water) comes from the
   reading at the end of the fall.
 + *Evidence.* For every candidate: the peak, the fall time, the longest stretch
@@ -47,6 +51,20 @@ checked.
   3 kPa/s). Otherwise the candidate is rejected: knocks against the boat or deck,
   the probe laid down, bounces. Rejected candidates stay in the drops table with
   the reason and don't put the file up for review.
++ *Several drops in a file.* Candidates are decided in time order, and a fall
+  can't run through an impact: the release of each candidate is looked for after
+  the impact of the previous accepted drop (in the previous file, after any peak
+  of at least 2 g). Without this an event after a drop (pulling the probe out of
+  the bed, a knock after retrieval) borrowed that drop's fall. When a candidate
+  within 3 s of an accepted drop has no release only because of that drop, the
+  speed the earlier impact took out decides: at least half the arrival speed
+  means a real impact, and the later peak is a bounce or the probe settling;
+  less means the earlier peak was a jolt during the fall (a rope snag), and the
+  later one gets the whole fall.
++ *Long falls.* The free-fall dip alone confirms falls up to 2 s (20 m in air);
+  a longer fall is through deep water, where the reading is back near 1 g like
+  a probe lowered on the rope, so it needs the pressure rise. The pressure
+  before an impact near the start of a file comes from the previous file.
 + *Missed drops.* A stretch where the pressure rose at least 4 kPa/s for 0.25 s
   by at least 5 kPa, or is still rising at the end of the file, without a
   candidate at its end puts the file up for review.
@@ -72,11 +90,11 @@ checked in the signal.
   table.hline(),
   [], [*Legacy*], [*Falls*],
   table.hline(stroke: 0.5pt),
-  [PRJ-2661 logged drops found], [144 / 157], [154 / 157],
-  [PRJ-2661 files for review], [103], [96],
+  [PRJ-2661 logged drops found], [144 / 157], [153 / 157],
+  [PRJ-2661 files for review], [103], [93],
   [Field logs, logged drops found], [508 / 547], [536 / 547],
-  [Field logs, drops in unlogged files], [253], [68],
-  [Pea Island processed / logged], [86 / 94], [100 / 94],
+  [Field logs, drops in unlogged files], [253], [72],
+  [Pea Island processed / logged], [86 / 94], [92 / 94],
   [Mouth_1 files with exactly one drop], [8 / 8], [8 / 8],
   table.hline(),
 )
@@ -89,8 +107,15 @@ Logged drops that aren't found and whose file isn't put up for review:
   pressure rise in the signal.
 - Delaware Bay bLog0276: two drops, the log has three, but the next file has
   four drops where the log has two; the log is likely shifted by a file.
+- Delaware Bay bLog00EA: two drops with falls and pressure rises; the log has
+  three, the third candidate is a pair of 9 and 6 g spikes without a fall.
 - Louisiana bLog0054 ("shallow"): the first of two peaks (2.4 g) has a free fall
   of only 0.11 s before it.
+- Louisiana bLog00F5 ("lake test"): one drop processed, the log has two.
+
+All 34 drops picked by hand at Potomac sites G3 and C1 (Kiptoo, 2019) are
+processed, with impact starts typically 10--17 ms after the hand pick (the pick
+marks the first rise, the detector the end of the free fall noise band).
 
 The legacy detector missed Louisiana bLog0081 and bLog0082 completely (11 logged
 drops of 2.2--2.4 g in marsh mud, pressure zero at $-20$ kPa) and processed

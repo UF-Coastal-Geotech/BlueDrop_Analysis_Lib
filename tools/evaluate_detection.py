@@ -12,6 +12,7 @@ listed at the end should be checked in the signal before deciding which side is 
 """
 import argparse
 import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -34,7 +35,10 @@ def prj_2661(detection, workers):
         if not logged:
             continue
         cfg = bd.SurveyConfig(data_dir=s.folder, unit=s.pffp_id, calibration=s.calibration_date, detection=detection)
-        for f in bd.Survey(cfg).process(workers=workers).files:
+        t = time.perf_counter()
+        files = bd.Survey(cfg).process(workers=workers).files
+        print(f"{time.strftime('%H:%M:%S')}  PRJ-2661 {s.name}: {len(files)} files in {time.perf_counter() - t:.0f} s", flush=True)
+        for f in files:
             rows.append({"survey": s.name, "file": f.file, "status": f.status, "logged": logged.get(f.file, 0),
                          "processed": sum(d.processed for d in f.drops),
                          "rejected": sum(bool(d.rejected) for d in f.drops)})

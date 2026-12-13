@@ -86,3 +86,65 @@ def test_config_round_trip():
     old = legacy.to_dict()
     old["detection"].pop("method")
     assert isinstance(bd.SurveyConfig.from_dict(old).detection, LegacyDetectionConfig)
+
+
+def hauled(duration_s, seed=1):
+    """Probe pulled up on the rope: reading 1.0-1.3 g, never quiet."""
+    t = np.arange(int(duration_s * FS)) / FS
+    return [(1 / FS, 1.15 + 0.15 * np.sin(2 * np.pi * 1.5 * x)) for x in t]
+
+
+def test_several_drops_in_one_file():
+    """Held drop, rest, a re-drop straight from hauling (no quiet held period), rest, a pull-out jerk without a
+    fall. Both drops are found with their own releases; the jerk is rejected instead of borrowing a fall."""
+    a = signal((2.0, 1.0), (0.5, 0.0), *impact(20.0), (3.0, 1.0),       # drop 1
+               *hauled(2.0), (0.5, 0.0), *impact(15.0), (3.0, 1.0),   # drop 2, released while hauling
+               *impact(4.0, 0.01), (2.0, 1.0))                        # pull-out jerk, no fall
+    candidates, _ = falls.detect(a, np.zeros(len(a)))
+    assert [c.is_drop for c in candidates] == [True, True, False]
+    first, second, jerk = candidates
+    assert second.window.release > first.window.impulse_end           # not before the first impact
+    assert abs(second.evidence["fall_s"] - 0.5) < 0.05                 # its own fall, from the hauled release
+    assert jerk.rejected and jerk.window.release is None or jerk.window.release > second.window.impulse_end
+
+
+def test_long_fall_needs_pressure():
+    """A dip followed by seconds at 1 g (probe lowered after a short drop of the rope) isn't a 6 s fall."""
+    a = signal((2.0, 1.0), (0.3, 0.0), (6.0, 0.97), *impact(3.0), (2.0, 1.0))
+    (c,), _ = falls.detect(a, np.zeros(len(a)))
+    assert c.evidence["fall_s"] > 2 and not c.is_drop
+
+
+
+def test_jolt_during_fall_is_not_a_drop():
+    """A rope snag mid-fall (3 g, then falling on) mustn't cut the fall: the real impact keeps its release."""
+    a = signal((2.0, 1.0), (0.6, 0.0), *impact(3.0, 0.01), (1.2, 0.0), *impact(15.0), (2.0, 1.0))
+    candidates, _ = falls.detect(a, np.zeros(len(a)))
+    jolt, drop = candidates
+    assert drop.is_drop and drop.evidence["fall_s"] > 1.7
+    assert not jolt.is_drop and jolt.rejected == "a jolt during the fall of the next drop"
+
+
+def test_bounce_after_drop_is_not_a_drop():
+    """A real impact, the probe bounces (airborne, no rest in between) and lands again 1 s later with a small
+    peak: the impact stays the drop, the second contact is rejected instead of taking the impact for a jolt."""
+    a = signal((2.0, 1.0), (0.5, 0.0), *impact(12.0, 0.05), (1.0, 0.3), *impact(2.5, 0.02), (2.0, 1.0))
+    candidates, _ = falls.detect(a, np.zeros(len(a)))
+    drop, bounce = candidates
+    assert drop.is_drop and not bounce.is_drop
+    assert bounce.rejected == "a bounce or settling after the previous drop"
+
+
+def test_pressure_before_the_file_start_confirms_a_drop():
+    """Long fall (only confirmed by the pressure) whose impact is 0.4 s into the file: the pressure check needs
+    the previous file's pressure (Colorado bLog048E)."""
+    prev = signal((3.0, 1.0), (0.4, 0.4), (2.0, 0.97))                 # release, short dip, ~1 g at terminal speed
+    cur = signal((0.4, 0.97), *impact(30.0), (3.0, 1.0), seed=2)
+    accel = np.concatenate([prev, cur])
+    t = np.arange(len(accel)) / FS
+    pressure = 10 + 40 * np.clip(t - 3.0, 0, 2.8)                      # rising 40 kPa/s through the fall
+    origin = len(prev)
+    (c,), _ = falls.detect(accel, pressure[origin:], origin=origin, num_samples=len(cur))
+    assert c.evidence["pressure_rate_kpa_s"] is None and not c.is_drop  # file only: no pressure before the impact
+    (c,), _ = falls.detect(accel, pressure, origin=origin, num_samples=len(cur))
+    assert c.evidence["pressure_rate_kpa_s"] > 30 and c.is_drop

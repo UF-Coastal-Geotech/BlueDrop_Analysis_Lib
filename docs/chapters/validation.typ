@@ -79,7 +79,8 @@ the dataset (`tests/test_detection_truth.py`):
   against the 2g and 18g channels (best alignment of the 50g against the 18g at
   +1 sample in 118 of 133 impacts, BlueDrop 2 and 3, 2018 and 2021).
 - *Drag coefficient.* 0.37 (interquartile range 0.34--0.41) from the free fall
-  of 105 drops (see Bearing Capacity).
+  of 105 drops by regression, 0.38 by an ODE fit of 80 drops; with a rope term
+  0.33 plus 0.017 per metre of rope (see Bearing Capacity).
 - *Brazos drops.* Most fall partly through air into 0--16 cm of water (see Known
   Issues).
 - *Impact start sensitivity.* Moving the impact start by one sample changes

@@ -173,19 +173,20 @@ def set_medium(drop, accel, origin=0):
     drop.water_entry = None if entry is None else entry - origin
 
 
-def _detect(result, accel, context, origin, pressure, detection):
+def _detect(result, accel, context, origin, pressure, detection, pressure_context=None):
     """
     Detection stage of `process_file`: candidate drops with their windows (added to `result.drops`) and the
     detection reasons (added to `result.reasons`). Returns (problems, number of unconfirmed peaks, no drop).
     """
     if isinstance(detection, legacy.LegacyDetectionConfig):
         return _detect_legacy(result, accel, context, origin, pressure, detection)
+    pressure_context = pressure if pressure_context is None else pressure_context
     # Free fall reads ~0 g on every axis; a probe on its side reads 0 g vertically but 1 g on a tilt axis. The tilt
     # axes are only known for this file, the neighbouring files contribute their vertical reading.
     tilt = result.sensors[list(TILT_COLUMNS)].to_numpy()
     magnitude = np.sqrt(accel ** 2 + np.sum(tilt ** 2, axis=1))
     magnitude = np.concatenate([context[:origin], magnitude, context[origin + len(accel):]])
-    candidates, problems = falls.detect(context, pressure, origin, len(accel), detection, magnitude)
+    candidates, problems = falls.detect(context, pressure_context, origin, len(accel), detection, magnitude)
     for i, c in enumerate(candidates, start=1):
         if c.rejected:
             c.window.problems.insert(0, f"not a drop: {c.rejected}")
@@ -268,6 +269,7 @@ def _check_pressure(result, drop, min_response=None):
 
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                  detection=falls.FallDetectionConfig(), manual_drops=(), previous=None, following=None,
+                 previous_pressure=None, following_pressure=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
                  pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None, loaded=None):
     """
@@ -285,6 +287,9 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     manual_drops : sequence, optional
         Hand picked drops (objects with release, impulse_start and impulse_end sample indices relative to the
         file start). When given they replace detection for this file.
+    previous_pressure, following_pressure : numpy.ndarray, optional
+        Pore pressure of the neighbouring files (same lengths as `previous` and `following`), so the detector can
+        use the pressure before an impact near the start of this file.
     previous, following : numpy.ndarray, optional
         Stitched acceleration of the files recorded directly before and after this one. Drops are still found
         in this file only, but their release can be in the previous file and their impulse end in the next one.
@@ -349,7 +354,15 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     if stored_detection is None:
         file_reasons = list(result.reasons)
         del result.reasons[:]
-        problems, still_unconfirmed, no_drop = _detect(result, accel, context, origin, pressure, detection)
+        def neighbour(values, like):
+            if like is None:
+                return np.empty(0)
+            return np.asarray(values, dtype=float) if values is not None and len(values) == len(like) \
+                else np.full(len(like), np.nan)
+        pressure_context = np.concatenate([neighbour(previous_pressure, previous), pressure,
+                                           neighbour(following_pressure, following)])
+        problems, still_unconfirmed, no_drop = _detect(result, accel, context, origin, pressure, detection,
+                                                       pressure_context)
         result.detection = {**file_identity(path), "num_samples": result.num_samples,
                             "max_accel_g": result.max_accel_g, "max_pressure_kpa": result.max_pressure_kpa,
                             "file_reasons": file_reasons,

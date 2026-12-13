@@ -22,7 +22,7 @@ def dynamic_bearing(impulse, area, tip, water_drop, drag_coeff=0.0, gravity=GRAV
                     rho_air=1.293):
     """
     Dynamic bearing capacity (Pa) from the impulse accel (m/s^2, gravity removed) and velocity (m/s).
-    The drag force uses the frontal area pi * base_radius^2.
+    The drag force uses the frontal area pi * base_radius^2; `drag_coeff` can be one value per sample.
     """
     return calc_dyn_bearing_capacity(pffp_accel=impulse["accel"], pffp_velocity=impulse["velocity"],
                                      pffp_mass=tip["pffp_mass"], pffp_frontal_area=circle_area(tip["base_radius"]),
@@ -38,12 +38,17 @@ def qsbc_column(area_type, correction, k_factor):
 
 
 def bearing_table(impulse, tip, water_drop, area_type, k_factors=(), correction="log", ref_velocity=0.02,
-                  drag_coeff=0.0):
+                  drag_coeff=0.0, rope_drag_per_m=0.0, rope_length=None):
     """
     Contact area, q_dyn and q_sbc for each k factor, one row per impulse sample.
+
+    In water the drag coefficient is drag_coeff + rope_drag_per_m * rope_length, with `rope_length` the rope paid
+    out in water at each impulse sample (m); in air only drag_coeff.
     """
     area = np.asarray(contact_area(impulse["displacement"], tip, area_type))
     table = pd.DataFrame({f"contact_area_{area_type}": area}, index=impulse.index)
+    if water_drop and rope_drag_per_m and rope_length is not None:
+        drag_coeff = drag_coeff + rope_drag_per_m * np.asarray(rope_length, dtype=float)
     qdyn = np.asarray(dynamic_bearing(impulse, area, tip, water_drop, drag_coeff))
     table[f"qDyn_{area_type}"] = qdyn
     for k in k_factors:
@@ -51,3 +56,13 @@ def bearing_table(impulse, tip, water_drop, area_type, k_factors=(), correction=
             velocity=impulse["velocity"], correction=correction, q_dyn=qdyn, k_factor=k,
             ref_velocity=ref_velocity)
     return table
+
+
+def rope_length(release, impulse_index, water_start):
+    """
+    Rope paid out in water at each impulse sample (m): the distance fallen since `water_start` (the release, or
+    the water entry for a drop released above the water), from the release profile's displacement.
+    """
+    depth = -release["displacement"]
+    start = depth.loc[water_start] if water_start in depth.index else 0.0
+    return np.clip(depth.reindex(impulse_index).to_numpy() - start, 0, None)

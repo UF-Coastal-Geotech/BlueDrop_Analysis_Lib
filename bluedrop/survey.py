@@ -32,7 +32,7 @@ from bluedrop.io import find_recordings, load_calibration, load_tip
 from bluedrop.io.raw import UnreadableFileError
 from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_sensors, process_file, stored_no_drop
 from bluedrop.processing.stitch import stitch_accelerometers
-from bluedrop.processing.bearing import bearing_table
+from bluedrop.processing.bearing import bearing_table, rope_length
 
 
 class Survey:
@@ -97,10 +97,13 @@ class Survey:
             result = stored_no_drop(path, stored_detection)
             if result is not None:
                 return result
-        context = [self._load(p)[2] if p else None for p in (previous, following)]
+        loaded = [self._load(p) if p else (None, None, None) for p in (previous, following)]
+        context = [x[2] for x in loaded]
+        context_pressure = [None if x[1] is None else x[1]["pore_pressure"].to_numpy() for x in loaded]
         raw, sensors, accel = self._load(path)
         result = process_file(path, self.calibration, cfg.accelerometers, cfg.detection,
                               manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
+                              previous_pressure=context_pressure[0], following_pressure=context_pressure[1],
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
                               pressure_lag_s=cfg.pressure_lag_s, stored_detection=stored_detection,
                               loaded=None if raw is None else (raw, sensors, accel))
@@ -108,10 +111,17 @@ class Survey:
             drop.drop_type, drop.drop_type_source = cfg.drop_type_for(result.file, drop.index, drop.medium)
             if not drop.processed:
                 continue
+            water = drop.drop_type == "water"
+            rope = None
+            if water and cfg.rope_drag_per_m:
+                start = drop.water_entry if drop.medium == "air_then_water" and drop.water_entry is not None \
+                    else drop.window.release
+                rope = rope_length(drop.release, drop.impulse.index, start)
+            drop.rope_length_at_impact = None if rope is None else float(rope[0])
             for area in cfg.area_types:
                 drop.bearing[area] = bearing_table(
-                    drop.impulse, self.tip, drop.drop_type == "water", area, cfg.k_factors,
-                    cfg.strain_rate_correction, cfg.ref_velocity, cfg.drag_coeff)
+                    drop.impulse, self.tip, water, area, cfg.k_factors,
+                    cfg.strain_rate_correction, cfg.ref_velocity, cfg.drag_coeff, cfg.rope_drag_per_m, rope)
         return result.drop_signals()
 
     def tasks(self, files=None):
@@ -334,6 +344,9 @@ class SurveyResult:
                     "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
                     "drop_type_source": d.drop_type_source,
                        "drag_coeff": self.config.drag_coeff,
+                       "rope_length_at_impact_m": getattr(d, "rope_length_at_impact", None),
+                       "drag_coeff_at_impact": None if getattr(d, "rope_length_at_impact", None) is None else
+                       self.config.drag_coeff + self.config.rope_drag_per_m * d.rope_length_at_impact,
                        "release_index": w.release, "impulse_start_index": w.impulse_start,
                        "impulse_end_index": w.impulse_end, "peak_index": w.peak,
                        "spans_files": d.spans_files(f.num_samples), "problems": "; ".join(w.problems)}

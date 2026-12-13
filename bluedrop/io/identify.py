@@ -42,8 +42,23 @@ def all_calibrations(file=DEFAULT_CALIBRATION_FILE):
     return out
 
 
-def score_calibration(counts, calibration):
-    """Agreement checks of one calibration ({sensor: (offset, scale)}) on raw counts (rows x 10)."""
+def rest_mask(counts, window=400, floor_factor=2.0):
+    """
+    Samples where the probe is at rest, from the raw 2g counts alone: the rolling standard deviation is within
+    `floor_factor` times the sensor's noise floor (5th percentile of the rolling standard deviation). Found once for
+    all calibrations, so they are all judged on the same samples: a threshold in g would depend on each
+    calibration's scale, and a calibration whose scale makes the noise look larger would find no rest period.
+    """
+    std = pd.Series(counts[:, RAW_COLUMNS.index(SENSORS["2g"])]).rolling(window, center=True).std().to_numpy()
+    floor = np.nanpercentile(std, 5)
+    return std <= floor_factor * floor
+
+
+def score_calibration(counts, calibration, still=None):
+    """
+    Agreement checks of one calibration ({sensor: (offset, scale)}) on raw counts (rows x 10). `still` is the rest
+    mask (`rest_mask`), computed from the counts when not given.
+    """
     a = {short: (counts[:, RAW_COLUMNS.index(name)] + calibration[name][0]) / calibration[name][1]
          for short, name in SENSORS.items()}
     res = {}
@@ -53,7 +68,7 @@ def score_calibration(counts, calibration):
     impact = (np.abs(a["18g"]) > 3) & (np.abs(a["18g"]) < 15)
     for k in ["50g", "250g"]:
         res[f"{k}/18g"] = np.median(a[k][impact] / a["18g"][impact]) if impact.sum() > 50 else np.nan
-    still = pd.Series(a["2g"]).rolling(400, center=True).std().to_numpy() < 0.003
+    still = rest_mask(counts) if still is None else still
     magnitude = np.sqrt(a["2g"] ** 2 + a["x"] ** 2 + a["y"] ** 2)
     res["g_at_rest"] = np.median(magnitude[still]) if still.sum() > 2000 else np.nan
     res["badness"] = (sum(abs(res[f"{k}-2g"]) for k in ["18g", "50g", "250g"])
@@ -96,6 +111,7 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
         raise ValueError("No full size .bin files to check")
     files = files[::max(1, len(files) // num_files)][:num_files]
     counts = np.vstack([read_raw(f).counts.astype(float) for f in files])
-    rows = [{"calibration": name, **score_calibration(counts, cal)}
+    still = rest_mask(counts)
+    rows = [{"calibration": name, **score_calibration(counts, cal, still)}
             for name, cal in all_calibrations(calibration_file).items()]
     return pd.DataFrame(rows).set_index("calibration").sort_values("badness")

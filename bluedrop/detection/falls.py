@@ -17,7 +17,9 @@ Drop detection: a drop is an impact that follows a fall.
      Falling through water raises it by about 10 kPa/s per m/s; boat waves on a hanging probe give at most
      ~2 kPa/s and lowering on the rope ~3 kPa/s. Only the rate is used, so a wrong pressure zero doesn't matter.
    - medium, air_fraction: from the reading during the fall (`phases.classify_medium`)
-   Decision: a drop if dip_s >= `min_dip_s` or pressure_rate_kpa_s >= `min_pressure_rate_kpa_s`. Otherwise the
+   Decision: a drop if dip_s >= `min_dip_s` (for falls up to `max_dip_fall_s`) or pressure_rate_kpa_s >=
+   `min_pressure_rate_kpa_s`. Candidates are decided in time order and the release of each is looked for after
+   the impact of the previous accepted drop (a fall can't run through an impact). Otherwise the
    candidate is rejected (knocks against the boat or deck, the probe laid on its side, lowered on the rope); it's
    kept with the reason but doesn't put the file up for review.
 4. File check: a stretch where the pressure rose at least `min_pressure_rate_kpa_s` for `pressure_fall_min_s` by
@@ -46,6 +48,14 @@ class FallDetectionConfig:
     # Evidence of a fall
     free_fall_below_g: float = 0.6
     min_dip_s: float = 0.2
+    # The dip alone only confirms falls up to this long: a longer fall must be through deep water, where the
+    # pressure rises fast (a 2 s fall through air is 20 m)
+    max_dip_fall_s: float = 2.0
+    # A candidate this soon after an accepted drop that has no release only because of that drop is checked for
+    # a fall containing it (the earlier one then was a jolt during this fall)
+    conflict_s: float = 3.0
+    # A real impact takes out at least this fraction of the speed the probe arrived with (`stopped_probe`)
+    min_stop_fraction: float = 0.5
     dip_search_s: float = 3.0
     min_pressure_rate_kpa_s: float = 4.0
     pressure_window_s: float = 0.5
@@ -92,11 +102,16 @@ def longest_run(mask):
 
 
 def pressure_rate(pressure, index, config=FallDetectionConfig()):
-    """Rate (kPa/s) of the pressure over the `pressure_window_s` before `index`, None outside the array."""
+    """
+    Rate (kPa/s) of the pressure over the `pressure_window_s` before `index`; None outside the array or where the
+    pressure isn't known (NaN, e.g. no neighbouring file).
+    """
     n = _samples(config.pressure_window_s)
     if index is None or index - n < 0 or index > len(pressure):
         return None
     segment = np.asarray(pressure[index - n:index], dtype=float)
+    if np.isnan(segment).any():
+        return None
     return float(np.polyfit(np.arange(n) / SAMPLE_RATE_HZ, segment, 1)[0])
 
 
@@ -131,30 +146,48 @@ def pressure_falls(pressure, config=FallDetectionConfig()):
     return out
 
 
-def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnitude=None):
+def assess(accel, pressure, peak, origin=0, config=FallDetectionConfig(), magnitude=None, not_before=0):
     """
     Window, evidence and decision for the candidate at `peak` (index into `accel`, which may include the
-    neighbouring files; `origin` is where the candidate's file starts in it). `pressure` covers the file only.
-    `magnitude` is the acceleration magnitude aligned with `accel` (default: `accel`).
+    neighbouring files; `origin` is where the candidate's file starts in it). `pressure` is aligned with `accel`.
+    `magnitude` is the acceleration magnitude aligned with `accel` (default: `accel`). The release and the free
+    fall are only looked for after `not_before` (index into `accel`): the end of the previous drop's impact.
     """
     magnitude = accel if magnitude is None else magnitude
-    window, info = phases.find_window(accel, peak, config.phases, origin)
+    window, info = phases.find_window(accel, peak, config.phases, origin, not_before)
     impact = window.impulse_start + origin if window.impulse_start is not None else peak
     fall_s = None if window.release is None or window.impulse_start is None else \
         (window.impulse_start - window.release) / SAMPLE_RATE_HZ
     if fall_s is not None and fall_s <= config.max_fall_s:
         fall = magnitude[window.release + origin:impact]
     else:
-        fall = magnitude[max(impact - _samples(config.dip_search_s), 0):impact]
+        fall = magnitude[max(impact - _samples(config.dip_search_s), 0, not_before):impact]
     dip_s = longest_run(np.asarray(fall) < config.free_fall_below_g) / SAMPLE_RATE_HZ
-    rate = pressure_rate(pressure, impact - origin, config)
+    rate = pressure_rate(pressure, impact, config)
     evidence = {"peak_g": float(accel[peak]), "fall_s": fall_s, "dip_s": dip_s, "pressure_rate_kpa_s": rate}
-    is_drop = dip_s >= config.min_dip_s or (rate is not None and rate >= config.min_pressure_rate_kpa_s)
+    dip_ok = dip_s >= config.min_dip_s and (fall_s is None or fall_s <= config.max_dip_fall_s)
+    is_drop = dip_ok or (rate is not None and rate >= config.min_pressure_rate_kpa_s)
     candidate = Candidate(window=window, evidence=evidence, is_drop=is_drop, medium=info.drop_type,
                           water_entry=info.water_entry, air_fraction=info.air_fraction)
     if not is_drop:
         candidate.rejected = "no fall before the peak"
     return candidate
+
+
+def stopped_probe(candidate, accel, origin, config=FallDetectionConfig()):
+    """
+    True when the candidate's impact took out at least `min_stop_fraction` of the speed the probe arrived with
+    (both from the vertical reading: speed gained from the release to the impact start, speed lost from the
+    impact start to its end). A rope snag during a fall only takes out a little. True when the window is
+    incomplete (nothing to compare).
+    """
+    w = candidate.window
+    if None in (w.release, w.impulse_start, w.impulse_end):
+        return True
+    g = 9.80665 / SAMPLE_RATE_HZ
+    arrival = float(np.sum(1 - np.asarray(accel[w.release + origin:w.impulse_start + origin]))) * g
+    lost = float(np.sum(np.asarray(accel[w.impulse_start + origin:w.impulse_end + origin]) - 1)) * g
+    return arrival <= 0 or lost >= config.min_stop_fraction * arrival
 
 
 def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConfig(), magnitude=None):
@@ -166,7 +199,8 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
     accel : numpy.ndarray
         Stitched acceleration (g), possibly with the neighbouring files around the file.
     pressure : numpy.ndarray
-        Pore pressure (kPa) of the file.
+        Pore pressure (kPa) aligned with `accel` (with the neighbouring files, NaN where unknown), or of the file
+        only. With the neighbours, a drop near the start of a file still has the pressure before its impact.
     origin : int
         Where the file starts in `accel`.
     num_samples : int, optional
@@ -181,11 +215,43 @@ def detect(accel, pressure, origin=0, num_samples=None, config=FallDetectionConf
         Reasons to review the file found by detection.
     """
     num_samples = len(pressure) if num_samples is None else num_samples
+    pressure = np.asarray(pressure, dtype=float)
+    if len(pressure) != len(accel):
+        # File only: unknown in the neighbouring files
+        pressure = np.concatenate([np.full(origin, np.nan), pressure,
+                                   np.full(len(accel) - origin - len(pressure), np.nan)])
     peaks = find_candidates(accel[origin:origin + num_samples], config) + origin
-    candidates = [assess(accel, pressure, int(p), origin, config, magnitude) for p in peaks]
+    # Candidates in time order: a fall can't run through an impact, so each accepted drop limits where the next
+    # release and free fall are looked for. Rejected candidates don't (a knock before a release, a splash at the
+    # water entry). In the previous file the decisions aren't known, so any impact sized peak there limits it.
+    before = np.where(np.asarray(accel[:origin]) >= config.min_peak_g)[0]
+    barrier = int(before[-1]) + 1 if len(before) else 0
+    magnitude = accel if magnitude is None else magnitude
+    candidates = []
+    last = None          # (index in candidates, peak, barrier it was assessed with) of the last accepted drop
+    for p in peaks:
+        c = assess(accel, pressure, int(p), origin, config, magnitude, barrier)
+        if last is not None and c.window.release is None and c.window.impulse_start is not None and \
+                c.window.impulse_start + origin - last[1] < _samples(config.conflict_s):
+            # No release only because of the previous drop, which is close. If the previous drop stopped the probe
+            # (a real impact) this is a bounce or the probe settling. If it didn't (a rope snag during the fall),
+            # this is the real impact: it gets the fall and the previous peak is rejected.
+            earlier = candidates[last[0]]
+            if stopped_probe(earlier, accel, origin, config):
+                c.is_drop, c.rejected = False, "a bounce or settling after the previous drop"
+            else:
+                retry = assess(accel, pressure, int(p), origin, config, magnitude, last[2])
+                if retry.is_drop and retry.window.release is not None and retry.window.release + origin < last[1]:
+                    earlier.is_drop, earlier.rejected = False, "a jolt during the fall of the next drop"
+                    c, barrier = retry, last[2]
+        candidates.append(c)
+        if c.is_drop:
+            last = (len(candidates) - 1, int(p), barrier)
+            end = c.window.impulse_end if c.window.impulse_end is not None else int(p) - origin
+            barrier = max(barrier, end + origin + 1)
 
     problems = []
-    for start, end, rise in pressure_falls(pressure, config):
+    for start, end, rise in pressure_falls(pressure[origin:origin + num_samples], config):
         at_end = end >= num_samples - _samples(config.pressure_window_s)
         near = any(start <= p - origin <= end + _samples(2.0) for p in peaks)
         if at_end and not near:

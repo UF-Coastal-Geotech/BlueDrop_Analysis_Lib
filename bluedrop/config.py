@@ -21,10 +21,13 @@ CONFIG_VERSION = 1
 DROP_TYPES = ("water", "air")
 SURVEY_DROP_TYPES = ("auto",) + DROP_TYPES
 
-# Provisional drag coefficient of the BlueDrop with the cone tip, fitted to the free fall through water of 97
-# PRJ-2661 BlueDrop 3 drops (Colorado and Guadalupe rivers) and Mouth_1. It includes the effect of the rope, which
-# isn't separated (see the manual).
-PROVISIONAL_DRAG_COEFF = 0.38
+# Drag of the BlueDrop (cone tip) and of its rope in water, from the ODE fit of the fall to the accelerometer record
+# of 80 Mouth_1 and PRJ-2661 BlueDrop 3 drops (BlueDrop_Learned_Parameters, drag study, model M3):
+# 1/2 rho A (DRAG_COEFF + ROPE_DRAG_PER_M * z) v^2 with z the rope paid out in water (the distance fallen in water).
+# Without the rope term the same fit gives 0.38 (DRAG_COEFF_WITHOUT_ROPE), which contains the rope's average effect.
+DRAG_COEFF = 0.33
+ROPE_DRAG_PER_M = 0.017
+DRAG_COEFF_WITHOUT_ROPE = 0.38
 
 
 def file_key(name):
@@ -84,8 +87,12 @@ class SurveyConfig:
     ref_velocity : float
         Reference velocity of the strain rate correction (m/s).
     drag_coeff : float
-        Drag coefficient of the probe, based on the frontal area pi * base_radius^2. Defaults to the provisional
-        fit PROVISIONAL_DRAG_COEFF (0.38).
+        Drag coefficient of the probe, based on the frontal area pi * base_radius^2 (DRAG_COEFF, 0.33).
+    rope_drag_per_m : float
+        Rope drag in water, added to the drag coefficient per metre of rope paid out (ROPE_DRAG_PER_M, 0.017 /m;
+        the rope length is the distance fallen in water). It varies between operators (0-0.02 /m). Set it to 0 with
+        drag_coeff = DRAG_COEFF_WITHOUT_ROPE (0.38) for the drag of earlier versions, which contains the rope's
+        average effect; don't add the rope term to 0.38, that counts the rope twice.
     rho_water, rho_air : float
         Fluid densities (kg/m^3).
     pressure_cp, pressure_lag_s : float
@@ -120,7 +127,8 @@ class SurveyConfig:
     strain_rate_correction: str = "log"
     k_factors: list = field(default_factory=lambda: [0.5])
     ref_velocity: float = 0.02
-    drag_coeff: float = PROVISIONAL_DRAG_COEFF
+    drag_coeff: float = DRAG_COEFF
+    rope_drag_per_m: float = ROPE_DRAG_PER_M
     rho_water: float = 1020.0
     rho_air: float = 1.293
     max_integration_residual: float = 0.5

@@ -53,24 +53,45 @@ as a summary value; use the profile below a minimum penetration depth.]
 Implemented in #fn("calc_air_drop_dyn_bearing") and
 #fn("calc_water_drop_dyn_bearing").
 
-== Drag coefficient (provisional)
+== Drag of the probe and the rope
 
 During the free fall through water the accelerometer reads every force except
 gravity, so the reading minus the buoyancy fraction ($rho_w V_p \/ m_p approx 0.33$ g)
 is the drag force divided by $m_p g$, and the velocity is the integral of the
-reading. Fitting
+reading. A regression of
 
 $ "reading" - (rho_w V_p) / m_p = (rho_w C_D A_f) / (2 m_p g) v^2 $
 
-to the in-water part of each fall (`tools/fit_drag.py`) gives $C_D = 0.37$
+on the in-water part of each fall (`tools/fit_drag.py`) gives $C_D = 0.37$
 (median, interquartile range 0.34--0.41) over 105 BlueDrop 3 drops with the cone
-tip (Colorado and Guadalupe rivers, Mouth_1). The default is $C_D = 0.38$.
+tip (Colorado and Guadalupe rivers, Mouth_1).
 
-The rope isn't modelled and changes from drop to drop, so the fitted value
-includes it: falls of about 13 m (Mouth_1) give an apparent $C_D approx 0.6$,
-falls of 1--8 m give 0.34--0.42. Fitting rope terms that grow with the fall
-distance isn't reliable yet because integration drift, the release point and
-tilt also grow with the fall.
+The rope adds drag that grows with the length paid out. Fitting the equation of
+motion of the fall (an ODE, BlueDrop_Learned_Parameters, drag study) to the raw
+reading of 80 of these drops separates it:
+
+$ m_p (d v)/(d t) = (m_p - rho_w V_p) g - 1/2 rho_w A_f (C_D + kappa z) v |v| $
+
+with $z$ the rope paid out in water (the distance fallen in water). Drag alone
+gives $C_D = 0.38$ (0.35--0.41), the earlier default, which contains the rope's
+average effect; with the rope term the probe's own $C_D = 0.33$ (0.29--0.36) and
+$kappa = 0.017$ per metre (about 0.02 /m on the long falls of Colorado and
+Mouth_1, about 0 on falls under 5 m, where it is too small to see). The model's
+velocities match the pipeline's integrated velocities to 0.05 m/s without being
+fitted to them, better than a constant accelerometer bias as the alternative
+explanation.
+
+The library uses $C_D = 0.33$ (`SurveyConfig.drag_coeff`) and
+$kappa = 0.017$ /m (`rope_drag_per_m`) for water drops, with $z$ from the
+release (from the water entry for drops released above the water) to each
+impact sample; air drops get no rope term. The effective coefficient is
+0.36--0.42 at 2--5 m, 0.42--0.50 at 5--10 m and about 0.55 at 13 m. On Mouth_1
+(7.7--13.5 m of rope at impact) this lowers the median $q_"sbc"$ by 1--5 %
+against the earlier constant 0.38. $kappa$ differs between operators (hand
+friction on the rope) and rests on about 35 long falls at two sites; Mouth_1 has
+a higher drag than the model explains ($C_D approx 0.6$ without rope term).
+`drag_coeff = 0.38` with `rope_drag_per_m = 0` gives the earlier constant drag;
+adding the rope term to 0.38 would count the rope twice.
 
 For comparison, published fluid drag coefficients of free fall penetrometers
 and penetrators are about 0.33--0.57 depending on the shape, and free falling

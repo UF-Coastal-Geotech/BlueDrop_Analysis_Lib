@@ -39,8 +39,10 @@ class PhaseDetectionConfig:
     # The held period must end within this time of the start of the free fall dip (a gradual let-go can look
     # quiet for a moment between the two, so shorter quiet runs in between are skipped)
     held_max_gap_s: float = 1.0
-    # Free fall: the release is followed by the reading dropping below this level
+    # Free fall: the release is followed by the reading dropping below this level for at least
+    # `free_fall_min_s` (a one or two sample dip at the impact onset isn't a free fall)
     free_fall_below_g: float = 0.6
+    free_fall_min_s: float = 0.05
     # Longest fall looked for (s)
     max_fall_s: float = 60.0
     # Longest impact (s) after the peak before giving up on the end, and the reading below which it has ended
@@ -95,12 +97,13 @@ def find_impact_start(accel, peak, config):
     return int(at_level[-1]), level, noise
 
 
-def find_release(accel, impact_start, config):
+def find_release(accel, impact_start, config, not_before=0):
     """
     End of the last quiet, held period (reading in `held_band_g`, rolling std below `held_max_std_g` for at least
     `held_min_duration_s`) before the free fall leading to the impact. None when there isn't one.
     """
-    start = max(impact_start - _seconds(config.max_fall_s), 0)
+    # A fall can't run through an earlier impact: search only after `not_before`
+    start = max(impact_start - _seconds(config.max_fall_s), 0, not_before)
     seg = accel[start:impact_start]
     if len(seg) < _seconds(config.held_min_duration_s):
         return None
@@ -119,7 +122,9 @@ def find_release(accel, impact_start, config):
     quiet = (std < config.held_max_std_g) & (mean > lo) & (mean < hi)
 
     # Free fall dips (reading below free_fall_below_g), latest first; a held period must end just before one
-    dip_starts = falling[np.insert(np.diff(falling) > 1, 0, True)]
+    starts = falling[np.insert(np.diff(falling) > 1, 0, True)]
+    ends = falling[np.append(np.diff(falling) > 1, True)]
+    dip_starts = starts[ends - starts + 1 >= _seconds(config.free_fall_min_s)]
     min_len = _seconds(config.held_min_duration_s)
     # Quiet runs as (first window, last window)
     edges = np.diff(np.concatenate([[0], quiet.astype(np.int8), [0]]))
@@ -137,6 +142,14 @@ def find_release(accel, impact_start, config):
                 found = run_start, last
                 break
         if found is None:
+            # No quiet held period, but the probe was held (moving on the rope or in the hand): the last sample
+            # at the held level before the free fall, like the legacy release. Only if it wasn't held either is
+            # the free fall looked for further back.
+            before = seg[max(dip - max_gap, 0):dip]
+            held_lo = config.held_band_g[0]
+            at_level = np.where(before >= held_lo)[0]
+            if len(at_level):
+                return start + int(max(dip - max_gap, 0) + at_level[-1])
             continue
         run_start, last = found
         # Release: the last sample still at the held level (within its noise) before the reading drops towards
@@ -189,10 +202,11 @@ def classify_medium(accel, release, impact_start, config=PhaseDetectionConfig())
     return "air", None, air_fraction
 
 
-def find_window(accel, peak, config=PhaseDetectionConfig(), origin=0):
+def find_window(accel, peak, config=PhaseDetectionConfig(), origin=0, not_before=0):
     """
     Release, impact start and impact end of the drop at `peak` (an index into `accel`, which may include
-    neighbouring files). Returned indices are relative to `origin`.
+    neighbouring files). Returned indices are relative to `origin`. The release is only looked for after
+    `not_before` (an index into `accel`), e.g. the end of the previous drop's impact.
 
     Returns
     -------
@@ -208,7 +222,7 @@ def find_window(accel, peak, config=PhaseDetectionConfig(), origin=0):
         return window, info
     window.impulse_start = start - origin
 
-    release = find_release(accel, start, config)
+    release = find_release(accel, start, config, not_before)
     if release is None:
         window.problems.append("release (no held period before the free fall)")
         return window, info

@@ -107,9 +107,8 @@ Lint: `ruff check .` (pyflakes rules).
   mismatch marks the file for review. Release = first ~1 g point before the peak; impulse start/end by gradient
   tolerances. Tolerances are hardcoded and unit dependent (issues #6, #14); release can land in a pre-impact peak
   (#9).
-- Default `drag_coeff` = 0.38 (provisional, `PROVISIONAL_DRAG_COEFF`, refit with `python -m tools.fit_drag`); it
-  includes the rope. Pore pressure reads ~6-12 kPa in air (offset drifts). Brazos drops are mostly air into
-  shallow water.
+- Drag in water: `drag_coeff` 0.33 + `rope_drag_per_m` 0.017 x rope paid out in water (ODE fit, BlueDrop_Learned_Parameters);
+  0.38 with rope 0 is the old constant (contains the rope's average). Never add the rope term to 0.38.
 - Velocity is integrated from the release (user's choice; the impulse end isn't reliably at rest). Drift (0.01-0.03 g
   reading errors) is reported as `integration_residual_m_s` (velocity at the first still moment: quiet 1 g AND flat
   pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
