@@ -8,10 +8,9 @@ they don't move with small changes of the time base, and the release has to come
 
     window, info = find_window(accel, peak, origin=0)
 
-Experimental, not used by the pipeline yet. Compared with the legacy detector by `tools/compare_detectors.py`:
-similar coverage, impact end within 2 samples, impact start within a few samples and stable. The release differs
-from the legacy release for gradual let-gos, and drops without a free fall (probe already at terminal velocity on
-the rope) have no release.
+Used by the fall detector (`detection.falls`) for the window of every candidate. The release is the end of the
+last quiet held period before the free fall, so drops without one (probe already at terminal velocity on the
+rope) get no release.
 """
 from dataclasses import dataclass, field
 
@@ -37,6 +36,9 @@ class PhaseDetectionConfig:
     held_window_s: float = 0.1
     held_max_std_g: float = 0.03
     held_min_duration_s: float = 0.2
+    # The held period must end within this time of the start of the free fall dip (a gradual let-go can look
+    # quiet for a moment between the two, so shorter quiet runs in between are skipped)
+    held_max_gap_s: float = 1.0
     # Free fall: the release is followed by the reading dropping below this level
     free_fall_below_g: float = 0.6
     # Longest fall looked for (s)
@@ -119,18 +121,24 @@ def find_release(accel, impact_start, config):
     # Free fall dips (reading below free_fall_below_g), latest first; a held period must end just before one
     dip_starts = falling[np.insert(np.diff(falling) > 1, 0, True)]
     min_len = _seconds(config.held_min_duration_s)
+    # Quiet runs as (first window, last window)
+    edges = np.diff(np.concatenate([[0], quiet.astype(np.int8), [0]]))
+    runs = list(zip(np.where(edges == 1)[0], np.where(edges == -1)[0] - 1))
+    max_gap = _seconds(config.held_max_gap_s)
     for dip in dip_starts[::-1]:
-        # Quiet windows that end before the dip
-        candidates = np.where(quiet[:max(dip - w + 1, 0)])[0]
-        if len(candidates) == 0:
+        # The latest quiet run that ends before the dip, is long enough and ends within `held_max_gap_s` of it
+        found = None
+        for run_start, last in runs[::-1]:
+            if last + w > dip:
+                continue
+            if dip - (last + w) > max_gap:
+                break
+            if (last - run_start) + w >= min_len:
+                found = run_start, last
+                break
+        if found is None:
             continue
-        last = candidates[-1]
-        # Length of the quiet run ending at `last`
-        run_start = last
-        while run_start > 0 and quiet[run_start - 1]:
-            run_start -= 1
-        if (last - run_start) + w < min_len:
-            continue
+        run_start, last = found
         # Release: the last sample still at the held level (within its noise) before the reading drops towards
         # the free fall, the same rule as the impact start relative to the free fall level
         held = seg[run_start:last + w]

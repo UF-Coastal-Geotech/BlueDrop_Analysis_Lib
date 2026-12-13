@@ -167,11 +167,34 @@ PARSERS = [james_river, delaware_bay, york_jaber, louisiana, york_2016]
 
 # ---------- comparison ----------
 
-def process(folder, workers):
+def process(folder, workers, detection=None):
     best = bd.identify_calibration(folder).index[0]
     unit, calibration = int(best.split()[0][2:]), best.split()[1]
-    result = bd.Survey(bd.SurveyConfig(data_dir=folder, unit=unit, calibration=calibration)).process(workers=workers)
-    return result, best
+    cfg = bd.SurveyConfig(data_dir=folder, unit=unit, calibration=calibration)
+    if detection is not None:
+        cfg.detection = detection
+    return bd.Survey(cfg).process(workers=workers), best
+
+
+def check_all(workers=8, detection=None):
+    """Comparison table over every log (one row per log entry) and the Pea Island totals."""
+    tables = []
+    for parse in PARSERS:
+        entries = parse()
+        for folder in sorted({e.folder for e in entries}):
+            if not os.path.isdir(folder):
+                continue
+            result, calibration = process(folder, workers, detection)
+            table = compare([e for e in entries if e.folder == folder], result)
+            table.insert(0, "survey", os.path.relpath(folder, DATA))
+            table.insert(1, "calibration", calibration)
+            table["verdict"] = table.apply(verdict, axis=1)
+            tables.append(table)
+    pea = os.path.join(JABER, "Pea Island", "Field measurements", "Raw data", "BD bin files")
+    result, calibration = process(pea, workers, detection)
+    pea_island = {"logged": pea_island_total(), "processed": int(result.drops_table().processed.sum()),
+                  "review_files": len(result.needs_review()), "calibration": calibration}
+    return pd.concat(tables, ignore_index=True), pea_island
 
 
 def compare(entries, result):
@@ -227,20 +250,7 @@ def main():
     parser.add_argument("--out", help="CSV with one row per log entry")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
-    tables = []
-    for parse in PARSERS:
-        entries = parse()
-        for folder in sorted({e.folder for e in entries}):
-            if not os.path.isdir(folder):
-                print(f"missing folder {folder}")
-                continue
-            result, calibration = process(folder, args.workers)
-            table = compare([e for e in entries if e.folder == folder], result)
-            table.insert(0, "survey", os.path.relpath(folder, DATA))
-            table.insert(1, "calibration", calibration)
-            table["verdict"] = table.apply(verdict, axis=1)
-            tables.append(table)
-    df = pd.concat(tables, ignore_index=True)
+    df, pea_island = check_all(args.workers)
     pd.set_option("display.width", 220)
     df["survey_short"] = df.survey.str.replace(r".*(VT-\d+)-(\w+)/(?:Mixed Sediments-Data repository/)?", r"\2 ", regex=True).str.slice(0, 60)
     single = df[df.logged != "range"]
@@ -251,10 +261,8 @@ def main():
     ranges = df[df.logged == "range"]
     if len(ranges):
         print("ranges:", ranges.verdict.value_counts().to_dict())
-    pea = os.path.join(JABER, "Pea Island", "Field measurements", "Raw data", "BD bin files")
-    result, calibration = process(pea, args.workers)
-    print(f"Pea Island: {pea_island_total()} drops logged, {int(result.drops_table().processed.sum())} processed, "
-          f"{len(result.needs_review())} files for review ({calibration})")
+    print(f"Pea Island: {pea_island['logged']} drops logged, {pea_island['processed']} processed, "
+          f"{pea_island['review_files']} files for review ({pea_island['calibration']})")
     if args.out:
         df.to_csv(args.out, index=False)
 

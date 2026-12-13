@@ -14,7 +14,7 @@
 #include "chapters/soil_properties.typ"
 #include "chapters/validation.typ"
 #include "chapters/known_issues.typ"
-#include "chapters/planned_detection.typ"
+#include "chapters/detection.typ"
 #include "chapters/api_overview.typ"
 
 #bibliography("refs.bib", style: "american-society-of-civil-engineers")

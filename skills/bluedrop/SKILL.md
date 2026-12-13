@@ -117,8 +117,11 @@ Lint: `ruff check .` (pyflakes rules).
   fitted with `python -m tools.fit_pressure`; per drop `drop.pressure`, drops table `max_excess_pore_pressure_kpa`.
 - `result.save(dir)` writes detections.json; `Survey(cfg).process(reuse=dir)` reuses windows of unchanged files
   (`redetect=True` to detect again); results are identical and files without drops aren't read.
-- Drop confirmation: pressure derivative match, or pressure rising >= 4 kPa/s before the impact, or a fall through
-  air >= 0.1 s; otherwise the peak is `rejected` (knocks, probe on its side) and the file isn't put up for review.
+- Detection (`bluedrop.detection.falls`, default): candidates = acceleration peaks >= 2 g, window from the phase
+  model, a drop if a fall comes before it (magnitude of vertical+tilt below 0.6 g for >= 0.2 s, or pressure rising
+  >= 4 kPa/s before the impact), else `rejected` (kept, no review). Evidence per candidate in the drops table
+  (`dip_s`, `pressure_rate_before_impact_kpa_s`). `LegacyDetectionConfig()` runs the original detector.
+  Measure any detection change with `python -m tools.evaluate_detection` (field logs, Mouth_1).
 - Each drop has `medium` (air / water / air_then_water) from the reading at the end of the fall; `drop_type="auto"`
   (default) uses it, air drops don't need a pressure match. `identify_calibration` scores < ~0.7 are good; NaN checks
   (never still, no impacts) are left out of the score.

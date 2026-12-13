@@ -11,7 +11,9 @@ from dataclasses import asdict, dataclass, field, fields
 import json
 import os
 
+from bluedrop.detection.falls import FallDetectionConfig
 from bluedrop.detection.legacy import LegacyDetectionConfig
+from bluedrop.detection.phases import PhaseDetectionConfig
 from bluedrop.io.calibration import DEFAULT_CALIBRATION_FILE
 from bluedrop.io.tips import DEFAULT_TIP_FILE
 
@@ -97,8 +99,9 @@ class SurveyConfig:
     files : list of str
         Only use these files (names) from the folder. All .bin files when empty. Recordings, and so the context
         of drops crossing file boundaries, are found among these files only.
-    detection : LegacyDetectionConfig
-        Drop detection tolerances.
+    detection : FallDetectionConfig or LegacyDetectionConfig
+        Drop detector and its thresholds: `FallDetectionConfig` (default, `detection.falls`) or
+        `LegacyDetectionConfig` (the original algorithm, for comparisons).
     drop_type_overrides : list of DropTypeOverride
     manual_drops : list of ManualDrop
     """
@@ -124,7 +127,7 @@ class SurveyConfig:
     files: list = field(default_factory=list)
     calibration_file: str = DEFAULT_CALIBRATION_FILE
     tip_file: str = DEFAULT_TIP_FILE
-    detection: LegacyDetectionConfig = field(default_factory=LegacyDetectionConfig)
+    detection: object = field(default_factory=FallDetectionConfig)
     drop_type_overrides: list = field(default_factory=list)
     manual_drops: list = field(default_factory=list)
 
@@ -197,9 +200,15 @@ class SurveyConfig:
 
     # ---------- Saving and loading ----------
 
+    def detection_dict(self):
+        """The detection settings as saved: {"method": "falls" or "legacy", **thresholds}."""
+        method = "legacy" if isinstance(self.detection, LegacyDetectionConfig) else "falls"
+        return json.loads(json.dumps({"method": method, **asdict(self.detection)}))
+
     def to_dict(self):
         from bluedrop import __version__
         data = asdict(self)
+        data["detection"] = self.detection_dict()
         data["config_version"] = CONFIG_VERSION
         # The library version that wrote the config, so results can be traced to the code that made them
         data["bluedrop_version"] = __version__
@@ -216,14 +225,10 @@ class SurveyConfig:
         unknown = set(data) - known
         if unknown:
             raise ValueError(f"Unknown config keys: {sorted(unknown)}")
-        detection = data.pop("detection", {})
-        det_known = {f.name for f in fields(LegacyDetectionConfig)}
-        if set(detection) - det_known:
-            raise ValueError(f"Unknown detection keys: {sorted(set(detection) - det_known)}")
-        for key in ("start_accel_lim_g", "release_bounds_g"):
-            if key in detection:
-                detection[key] = tuple(detection[key])
-        data["detection"] = LegacyDetectionConfig(**detection)
+        detection = dict(data.pop("detection", {}))
+        # Configs saved before the fall detector have no "method" and are legacy settings
+        method = detection.pop("method", "legacy" if detection else "falls")
+        data["detection"] = _detection_from_dict(method, detection)
         data["drop_type_overrides"] = [DropTypeOverride(**o) for o in data.get("drop_type_overrides", [])]
         data["manual_drops"] = [ManualDrop(**m) for m in data.get("manual_drops", [])]
         return cls(**data)
@@ -237,3 +242,27 @@ class SurveyConfig:
     def load(cls, path):
         with open(path) as f:
             return cls.from_dict(json.load(f))
+
+
+def _tuples(data, keys):
+    return {k: tuple(v) if k in keys and isinstance(v, list) else v for k, v in data.items()}
+
+
+def _detection_from_dict(method, data):
+    if method == "legacy":
+        cls, tuple_keys = LegacyDetectionConfig, ("start_accel_lim_g", "release_bounds_g")
+    elif method == "falls":
+        cls, tuple_keys = FallDetectionConfig, ()
+    else:
+        raise ValueError(f"Unknown detection method {method!r}")
+    unknown = set(data) - {f.name for f in fields(cls)}
+    if unknown:
+        raise ValueError(f"Unknown detection keys: {sorted(unknown)}")
+    data = _tuples(data, tuple_keys)
+    if method == "falls" and "phases" in data:
+        phase = dict(data["phases"])
+        unknown = set(phase) - {f.name for f in fields(PhaseDetectionConfig)}
+        if unknown:
+            raise ValueError(f"Unknown phase detection keys: {sorted(unknown)}")
+        data["phases"] = PhaseDetectionConfig(**_tuples(phase, ("baseline_window_s", "held_band_g")))
+    return cls(**data)

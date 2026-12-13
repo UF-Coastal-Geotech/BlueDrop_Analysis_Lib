@@ -17,7 +17,6 @@ Processing a whole survey folder.
 DETECTIONS_FILE = "detections.json"
 DETECTIONS_FORMAT = 1
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict
 import glob
 import json
 import os
@@ -219,7 +218,7 @@ def detection_settings(config):
     """Settings the detection depends on, stored with the detections."""
     from bluedrop import __version__
     return {"unit": config.unit, "calibration": config.calibration, "calibration_file": config.calibration_file,
-            "accelerometers": list(config.accelerometers), "detection": json.loads(json.dumps(asdict(config.detection))),
+            "accelerometers": list(config.accelerometers), "detection": config.detection_dict(),
             "bluedrop_version": __version__}
 
 
@@ -299,7 +298,9 @@ class SurveyResult:
             for d in f.drops:
                 w = d.window
                 row = {"file": f.file, "drop": d.index, "file_status": f.status, "processed": d.processed,
-                       "manual": w.manual, "rejected": d.rejected, "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
+                       "manual": w.manual, "rejected": d.rejected, "dip_s": (d.evidence or {}).get("dip_s"),
+                    "pressure_rate_before_impact_kpa_s": (d.evidence or {}).get("pressure_rate_kpa_s"),
+                    "medium": d.medium, "air_fraction": d.air_fraction, "drop_type": d.drop_type,
                     "drop_type_source": d.drop_type_source,
                        "drag_coeff": self.config.drag_coeff,
                        "release_index": w.release, "impulse_start_index": w.impulse_start,

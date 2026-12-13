@@ -92,59 +92,17 @@ sample-to-sample rise of normal impacts, so at most 1--2 samples ($<= 1$ ms)
 could be missing and no gap is consistent with the data. Files of a recording
 are treated as continuous.
 
-== Drop detection (current algorithm)
+== Drop detection
 
-The current detector is the original algorithm of the library, kept unchanged
-apart from the review rules above (`bluedrop.detection.legacy`). It will be
-replaced (see the Planned Detection chapter); the survey tool keeps it as the
-baseline. Its tolerances are in the original units (minutes, g, kPa).
-
-+ *Drop peaks.* Peaks in the stitched acceleration above a fraction of the
-  file's maximum (0.6 when the maximum is below 6 g, otherwise 0.4), and at
-  least 2 g, at least 1.8 s apart.
-+ *Pressure check.* When the pore pressure exceeds 0.5 kPa, the derivative of
-  the pressure smoothed over 2,500 samples is searched for peaks above 12 times
-  the maximum smoothed pressure, at least 4.8 s apart. An acceleration peak is
-  confirmed by a pressure peak within 1.2 s.
-+ *Falls through water.* A peak without a pressure match is a drop when the
-  pressure rose at least 4 kPa/s over the 0.5 s before its impact: the probe was
-  moving down through water (about 10 kPa/s per m/s). Long falls need this: on
-  a steady 5 s fall the peak of the pressure derivative can be seconds before
-  the impact (York River 2017, falls of 20--26 m). Boat waves on a hanging probe
-  give at most about 2 kPa/s, lowering on the rope about 3 kPa/s.
-+ *Rejected peaks.* A peak with neither a fall through air nor a pressure rise
-  before it is not a drop: knocks against the boat or deck after retrieval,
-  the probe laid on its side (axial reading 0 g). It is kept in the drops table
-  with `rejected` set and noted in the file's reasons, but doesn't put the file
-  up for review.
-+ *Missed drops.* Instead of comparing the number of acceleration peaks with the
-  number of pressure derivative peaks (whose threshold, 12 times the file's
-  maximum pressure per minute, is negative near the surface and too high at
-  depth), the file is put up for review when the pressure rose at least 4 kPa/s
-  for 0.25 s by at least 5 kPa without an acceleration peak at its end, or is
-  still rising at the end of the file without an impact at the start of the
-  next. `LegacyDetectionConfig(fall_pressure_rate_kpa_s=None)` restores the
-  original rules.
-+ *Air drops.* A peak without a pressure match is still a drop when the probe
-  fell through air for at least 0.1 s (see Air or water below): out of the
-  water there is no pressure signal to match. When every drop of a file fell
-  through air, the comparison of the drop counts from acceleration and pressure
-  is skipped too, since the pressure derivative only finds noise.
-+ *Impact end.* The second sample after the peak where the acceleration is below
-  1.05 g.
-+ *Impact start.* The first sample before the peak where the jerk of the
-  smoothed acceleration exceeds a tolerance that grows with the peak
-  acceleration, searched up to 0.3 s before the peak.
-+ *Release.* The last sample between 0.95 and 1.15 g before the free fall
-  closest to the peak (a dip of the reading below 0.4 g).
-
-On the PRJ-2661 surveys with field logs this finds 149 of 157 logged drops
-(147 before) and lowers the files for review from 126 to 75; on the York River
-surveys of June 2017 the plausible processed drops go from 13 to 63 and 15 to 38
-and the files for review from 121 to 41 and 77 to 31. One logged drop is
-rejected: Guadalupe bLog032B (station GR23, logged "around there"), a single
-10.6 g spike with the probe on its side and flat pressure, no drop in the
-neighbouring files.
+Drops are found by the fall detector (`bluedrop.detection.falls`, the default),
+described in the Drop Detection chapter: every acceleration peak of at least
+2 g is a candidate, and it is a drop when a fall comes before it, seen as a
+free fall in the acceleration or as the pressure rising. The original detector
+(`bluedrop.detection.legacy`) is kept for comparisons:
+`SurveyConfig(..., detection=LegacyDetectionConfig())`. It takes peaks above a
+fraction of the file's largest peak and confirms them with peaks of the pressure
+derivative within 1.2 s (threshold 12 times the file's maximum pressure per
+minute); unconfirmed peaks put the file up for review.
 
 == Air or water
 
@@ -169,11 +127,6 @@ With `drop_type="auto"` (the default) the drop type used for buoyancy and drag i
 "air" for falls through air only and "water" otherwise; `set_drop_type` overrides
 it for a survey, file or drop. The drops table has `medium`, `air_fraction`,
 `drop_type` and `drop_type_source`.
-
-On the 44 downloaded folders that were processed before and after (8,000 files),
-accepting air drops without a pressure match lowered the files for review from
-958 to 869 and raised the processed drops from 2,485 to 2,605; all 85 BD3 drops
-at DUNEX 2021, which all needed review before, are processed.
 
 == Integration to velocity and depth
 

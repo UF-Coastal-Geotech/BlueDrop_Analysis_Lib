@@ -8,9 +8,11 @@ import os
 import numpy as np
 import pandas as pd
 
-from bluedrop.detection import legacy
+from bluedrop.detection import falls, legacy
 from bluedrop.detection.phases import classify_medium
 from bluedrop.constants import SAMPLE_RATE_HZ
+
+TILT_COLUMNS = ("55g_x_tilt", "55g_y_tilt")
 from bluedrop.detection.common import DropWindow
 from bluedrop.io.calibration import calibrate
 from bluedrop.io.raw import UnreadableFileError, read_raw
@@ -60,6 +62,8 @@ class DropResult:
         pore pressure), which should be zero. None when the probe isn't still within 5 s in the same file.
     rejected : str or None
         Why an acceleration peak isn't considered a drop (kept so it can be checked).
+    evidence : dict or None
+        What the detector measured to decide (`detection.falls`): peak_g, fall_s, dip_s, pressure_rate_kpa_s.
     pressure : pandas.DataFrame or None
         Measured and corrected pore pressure and excess pore pressure from release to impact end (see
         `bluedrop.processing.pressure.drop_pressure`).
@@ -78,6 +82,7 @@ class DropResult:
     integration_residual: float = None
     pressure: pd.DataFrame = None
     rejected: str = None
+    evidence: dict = None
 
     @property
     def processed(self):
@@ -166,78 +171,44 @@ def set_medium(drop, accel, origin=0):
 
 def _detect(result, accel, context, origin, pressure, detection):
     """
-    Detection stage of `process_file`: candidate drops with their windows (added to `result.drops`), detection
-    reasons (added to `result.reasons`). Returns (problems, number of unconfirmed peaks, no drop).
+    Detection stage of `process_file`: candidate drops with their windows (added to `result.drops`) and the
+    detection reasons (added to `result.reasons`). Returns (problems, number of unconfirmed peaks, no drop).
     """
-    name = result.file
+    if isinstance(detection, legacy.LegacyDetectionConfig):
+        return _detect_legacy(result, accel, context, origin, pressure, detection)
+    # Free fall reads ~0 g on every axis; a probe on its side reads 0 g vertically but 1 g on a tilt axis. The tilt
+    # axes are only known for this file, the neighbouring files contribute their vertical reading.
+    tilt = result.sensors[list(TILT_COLUMNS)].to_numpy()
+    magnitude = np.sqrt(accel ** 2 + np.sum(tilt ** 2, axis=1))
+    magnitude = np.concatenate([context[:origin], magnitude, context[origin + len(accel):]])
+    candidates, problems = falls.detect(context, pressure, origin, len(accel), detection, magnitude)
+    for i, c in enumerate(candidates, start=1):
+        if c.rejected:
+            c.window.problems.insert(0, f"not a drop: {c.rejected}")
+        result.drops.append(DropResult(file=result.file, index=i, window=c.window, rejected=c.rejected,
+                                       medium=c.medium, water_entry=c.water_entry, air_fraction=c.air_fraction,
+                                       evidence=c.evidence))
+    result.reasons.extend(problems)
+    return problems, 0, not candidates and not problems
+
+
+def _detect_legacy(result, accel, context, origin, pressure, detection):
+    """The original detector (`detection.legacy`): unconfirmed peaks are listed and put the file up for review."""
     peaks, problems, unconfirmed = legacy.find_drop_peaks(accel, pressure, detection)
     result.reasons.extend(problems)
     if len(peaks) == 0 and len(unconfirmed) == 0 and (not problems or np.nanmax(accel) < detection.min_peak_g):
         # Without an acceleration peak large enough to be an impact there's no drop, even if the pressure
         # changed (e.g. the probe was lowered or raised). The pressure reason stays in `reasons`.
-        if detection.fall_pressure_rate_kpa_s is not None:
-            # The count comparison with pressure derivative peaks isn't used with the fall check
-            result.reasons[:] = [r for r in result.reasons if "pressure drops" not in r]
-            problems[:] = [p for p in problems if "pressure drops" not in p]
         return problems, 0, True
-
-    # Unconfirmed peaks are listed as candidate drops so a reviewer can see where they are, but they aren't
-    # processed automatically
-    # A peak without a matching pressure drop is still a drop when the probe fell through air (no pressure signal)
-    # or the pressure rose before its impact (long falls, where the pressure derivative peak can be seconds before
-    # the impact). With the fall check on, a peak with neither isn't a drop (knocks on deck, the probe laid down,
-    # lowering on the rope): it's kept as a rejected candidate and doesn't put the file up for review.
-    fall_check = detection.fall_pressure_rate_kpa_s is not None
     candidates = sorted([(int(p), True) for p in peaks] + [(int(p), False) for p in unconfirmed])
-    still_unconfirmed = 0
     for i, (peak, confirmed) in enumerate(candidates, start=1):
         window = legacy.find_window(context, peak + origin, detection, origin)
-        drop = DropResult(file=name, index=i, window=window)
+        if not confirmed:
+            window.problems.insert(0, "no matching pressure drop")
+        drop = DropResult(file=result.file, index=i, window=window)
         set_medium(drop, context, origin)
-        air_fall_s = (window.impulse_start - window.release) / SAMPLE_RATE_HZ if drop.medium == "air" else 0
-        if not confirmed and fall_check:
-            impact = window.impulse_start if window.impulse_start is not None else peak
-            rate = legacy.pressure_rate_before(pressure, impact, detection)
-            confirmed = (rate is not None and rate >= detection.fall_pressure_rate_kpa_s) or \
-                legacy.free_fall_before(context, impact + origin, detection)
-        if not confirmed and air_fall_s < detection.air_drop_min_fall_s:
-            if fall_check:
-                drop.rejected = "no fall before the peak"
-                window.problems.insert(0, f"not a drop: {drop.rejected}")
-            else:
-                window.problems.insert(0, "no matching pressure drop")
-                still_unconfirmed += 1
         result.drops.append(drop)
-
-    # Pressure checks only mean something for drops in water: drop them when every unconfirmed peak was resolved,
-    # and the drop count comparison when every drop was in air
-    dropped = []
-    if unconfirmed.size and not still_unconfirmed:
-        dropped.append("without a pressure drop")
-    if fall_check or (result.drops and all(d.medium == "air" for d in result.drops)):
-        dropped.append("pressure drops")
-    for text in dropped:
-        result.reasons[:] = [r for r in result.reasons if text not in r]
-        problems[:] = [p for p in problems if text not in p]
-    if fall_check:
-        # Instead of comparing counts of pressure derivative peaks, look for falls through water (pressure rising)
-        # that don't end in an acceleration peak: a drop the acceleration missed
-        peaks_all = np.array([c[0] for c in candidates], dtype=int)
-        for start, end in legacy.pressure_falls(pressure, detection):
-            near = (peaks_all >= start) & (peaks_all <= end + 2 * SAMPLE_RATE_HZ)
-            rise = np.median(pressure[max(end - 100, 0):end + 1]) - np.median(pressure[max(start, 0):start + 100])
-            at_end = end >= len(pressure) - int(detection.fall_pressure_window_s * SAMPLE_RATE_HZ)
-            if at_end:
-                # Still falling when the file ends: fine if the next file has an impact right at its start
-                following = context[origin + len(accel):origin + len(accel) + 2 * SAMPLE_RATE_HZ]
-                near = near | (len(following) > 0 and np.max(following) >= detection.min_peak_g)
-            if not near.any() and (rise >= detection.fall_pressure_min_rise_kpa or at_end):
-                where = "at the end of the file" if at_end else f"at {start / SAMPLE_RATE_HZ:.1f}-{end / SAMPLE_RATE_HZ:.1f} s"
-                message = f"pressure rose {rise:.0f} kPa {where} without an acceleration peak"
-                problems.append(message)
-                result.reasons.append(message)
-
-    return problems, still_unconfirmed, False
+    return problems, len(unconfirmed), False
 
 
 def detection_record(result, problems, still_unconfirmed, no_drop):
@@ -246,7 +217,8 @@ def detection_record(result, problems, still_unconfirmed, no_drop):
             "still_unconfirmed": int(still_unconfirmed),
             "drops": [{"peak": _int(d.window.peak), "release": _int(d.window.release),
                        "impulse_start": _int(d.window.impulse_start), "impulse_end": _int(d.window.impulse_end),
-                       "problems": list(d.window.problems), "rejected": d.rejected} for d in result.drops]}
+                       "problems": list(d.window.problems), "rejected": d.rejected, "evidence": d.evidence}
+                      for d in result.drops]}
 
 
 def file_identity(path):
@@ -278,14 +250,15 @@ def restore_detection(result, record, context, origin):
     for i, w in enumerate(record["drops"], start=1):
         window = DropWindow(peak=w["peak"], release=w["release"], impulse_start=w["impulse_start"],
                             impulse_end=w["impulse_end"], problems=list(w["problems"]))
-        drop = DropResult(file=result.file, index=i, window=window, rejected=w["rejected"])
+        drop = DropResult(file=result.file, index=i, window=window, rejected=w["rejected"],
+                          evidence=w.get("evidence"))
         set_medium(drop, context, origin)
         result.drops.append(drop)
     return list(record["problems"]), record["still_unconfirmed"], record["no_drop"]
 
 
 def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
-                 detection=legacy.LegacyDetectionConfig(), manual_drops=(), previous=None, following=None,
+                 detection=falls.FallDetectionConfig(), manual_drops=(), previous=None, following=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
                  pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None, loaded=None):
     """
@@ -297,7 +270,9 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
     calibration : Calibration
     accelerometers : sequence of str, optional
         Accelerometers used for the stitched acceleration.
-    detection : LegacyDetectionConfig, optional
+    detection : FallDetectionConfig or LegacyDetectionConfig, optional
+        Which detector to use and its thresholds (`detection.falls` by default, `detection.legacy` for the
+        original algorithm).
     manual_drops : sequence, optional
         Hand picked drops (objects with release, impulse_start and impulse_end sample indices relative to the
         file start). When given they replace detection for this file.
@@ -388,21 +363,22 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         else:
             result.reasons.extend(f"drop {drop.index}: {p} not found" for p in drop.window.problems)
 
-    # Plausibility: a fall that's too long or an impact that's too fast means the release is wrong
+    # Plausibility: a fall that's too long or an impact that's too fast means the release wasn't found properly
+    max_fall_s = getattr(detection, "max_fall_s", None)
+    max_velocity = getattr(detection, "max_impact_velocity_m_s", None)
     for drop in result.drops:
         if not drop.processed:
             continue
         fall_s = (drop.window.impulse_start - drop.window.release) / SAMPLE_RATE_HZ
         velocity = float(drop.impulse["velocity"].iloc[0])
-        if not detection.min_fall_s <= fall_s <= detection.max_fall_s:
-            result.reasons.append(f"drop {drop.index}: fall of {fall_s:.2f} s (release probably not found)")
+        if max_fall_s is not None and fall_s > max_fall_s:
+            result.reasons.append(f"drop {drop.index}: fall of {fall_s:.1f} s (release probably not found)")
             problems.append("implausible fall")
-        if not detection.min_impact_velocity_m_s <= velocity <= detection.max_impact_velocity_m_s:
-            result.reasons.append(f"drop {drop.index}: impact velocity {velocity:.2f} m/s is implausible")
+        if max_velocity is not None and abs(velocity) > max_velocity:
+            result.reasons.append(f"drop {drop.index}: impact velocity {velocity:.1f} m/s is implausible")
             problems.append("implausible velocity")
 
     # Integration drift check: velocity at the first still moment after the impact should be zero
-    pressure = sensors["pore_pressure"].to_numpy()
     for drop in result.drops:
         if not drop.processed:
             continue
