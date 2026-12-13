@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `Examples/air_drops.ipynb`: processing beach (air) drops, with a check against the hand picked windows and published decelerations of Zenodo 22920058.
 - `tests/test_detection_truth.py`: detected impact windows against the hand picked windows of the Zenodo 22920058 beach drops (impact start within 0-2 samples for both detectors).
 - Calibrations `bluedrop_1` Duck_2019 and Duck_2021 and `bluedrop_2` Duck_2021 from the DUNEX processing scripts of Brilli et al. (VT data repository 22329502), confirmed on the DUNEX data, whose 2021 folders are labelled by unit: `identify-calibration` picks the labelled unit for every folder. Sample shifts (50g and 250g +1) measured for these and for `bluedrop_2` March_2023: the one sample lag of the 50g and 250g channels is in every unit and year measured (BD1 2019/2021, BD2 2018/2021/2023, BD3 2017/2018/2021).
 - `bluedrop.io.identify_calibration(folder)` and `bluedrop identify-calibration DIR`: score every calibration in the spreadsheet against raw files of a folder (accelerometers agree in range, 1 g at rest) to identify the unit and calibration of data without one.

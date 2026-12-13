@@ -19,7 +19,6 @@ Open work, collected from the former `TODO/` lists and the 0.2 restructure. Done
 - Integration drift: per sensor offsets measured at rest.
 
 ## Examples
-- Air drop walkthrough (beach data, e.g. DUNEX or Zenodo 22920058).
 - Bearing capacity notebooks: strain rate corrections for clays, White et al. framework for sands.
 
 ## Machine learning
