@@ -32,3 +32,10 @@ def test_no_bernoulli_term_after_impact():
     corrected = correct_pressure(p, v, impact_index=60, cp=-0.4, lag_s=0.0)
     assert np.allclose(corrected[:60], 50 + 0.5 * 1000 * 16 * 0.4 / 1e3)
     assert np.allclose(corrected[60:], 50)
+
+
+def test_signal_shorter_than_smoothing_window():
+    """A drop with only a few samples in the file (release in the previous file) crashed the smoothing."""
+    for n in (1, 2, 5, 39):
+        p = np.linspace(50, 51, n)
+        assert correct_pressure(p, np.full(n, 3.0), impact_index=n).shape == (n,)

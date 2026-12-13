@@ -29,7 +29,11 @@ RHO_WATER = 1000.0
 
 def smoothed_derivative(values, window_s=0.02):
     """Time derivative (per s) of a signal sampled at SAMPLE_RATE_HZ, smoothed with a centred moving average."""
-    n = max(int(window_s * SAMPLE_RATE_HZ), 1)
+    values = np.asarray(values, dtype=float)
+    if len(values) < 2:
+        return np.zeros(len(values))
+    # The kernel can't be longer than the signal: np.convolve(mode="same") returns the longer of the two
+    n = min(max(int(window_s * SAMPLE_RATE_HZ), 1), len(values))
     kernel = np.ones(n) / n
     smooth = np.convolve(values, kernel, mode="same")
     return np.gradient(smooth) * SAMPLE_RATE_HZ
