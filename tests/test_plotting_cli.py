@@ -52,3 +52,27 @@ def test_identify_calibration(capsys):
     assert table["badness"].iloc[0] < 1 < table["badness"].iloc[1]
     main(["identify-calibration", MOUTH.data_dir, "--top", "1"])
     assert "BD3 Sequim_2021" in capsys.readouterr().out
+
+
+
+def test_calibration_verdict_and_sensors_off(monkeypatch):
+    import warnings
+    import pandas as pd
+    import bluedrop.io.identify as identify
+    assert [identify.verdict(b) for b in (0.4, 1.7, 11)] == ["fits", "check", "no fit"]
+    row = pd.Series({"18g-2g": 0.01, "50g-2g": -0.02, "250g-2g": -0.4, "200g-2g": 1.14, "50g/18g": 1.0,
+                     "250g/18g": float("nan"), "g_at_rest": 1.05})
+    assert identify.sensors_off(row) == ["250g-2g -0.40", "200g-2g +1.14"]
+    # Best calibration only partly fits: a warning, or an error with strict
+    table = pd.DataFrame([{**row, "badness": 1.7, "verdict": "check", "sensors_off": "250g-2g -0.40"}],
+                         index=pd.Index(["BD1 Duck_2019"], name="calibration"))
+    monkeypatch.setattr(identify, "identify_calibration", lambda *args, **kwargs: table)
+    with pytest.warns(UserWarning, match="needs checking.*250g"):
+        unit, calibration, fit, _ = identify.best_calibration("some folder")
+    assert (unit, calibration, fit) == (1, "Duck_2019", "check")
+    with pytest.raises(ValueError, match="needs checking"):
+        identify.best_calibration("some folder", strict=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        table.loc["BD1 Duck_2019", ["badness", "verdict"]] = [0.4, "fits"]
+        assert identify.best_calibration("some folder")[2] == "fits"

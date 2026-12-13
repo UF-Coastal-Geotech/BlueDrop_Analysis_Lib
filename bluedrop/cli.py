@@ -70,7 +70,11 @@ def cmd_identify(args):
         for folder in args.folders:
             print(f"== {folder}")
             try:
-                print(identify_calibration(folder).head(args.top).to_string())
+                table = identify_calibration(folder)
+                best = table.iloc[0]
+                print(f"best: {table.index[0]} - {best['verdict']} (score {best['badness']:.2f}"
+                      + (f"; off: {best['sensors_off']})" if best["sensors_off"] else ")"))
+                print(table.head(args.top).to_string())
             except ValueError as err:
                 print(err)
 

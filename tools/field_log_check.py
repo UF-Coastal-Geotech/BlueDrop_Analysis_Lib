@@ -169,8 +169,8 @@ PARSERS = [james_river, delaware_bay, york_jaber, louisiana, york_2016]
 # ---------- comparison ----------
 
 def process(folder, workers, detection=None):
-    best = bd.identify_calibration(folder).index[0]
-    unit, calibration = int(best.split()[0][2:]), best.split()[1]
+    unit, calibration, fit, _ = bd.best_calibration(folder)
+    best = f"BD{unit} {calibration}" + ("" if fit == "fits" else f" ({fit})")
     cfg = bd.SurveyConfig(data_dir=folder, unit=unit, calibration=calibration)
     if detection is not None:
         cfg.detection = detection

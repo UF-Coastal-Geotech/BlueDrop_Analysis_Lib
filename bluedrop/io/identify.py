@@ -141,4 +141,68 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
     subsets = check_rows(counts, still)
     rows = [{"calibration": name, **score_calibration(counts, cal, still, subsets)}
             for name, cal in all_calibrations(calibration_file).items()]
-    return pd.DataFrame(rows).set_index("calibration").sort_values("badness")
+    table = pd.DataFrame(rows).set_index("calibration").sort_values("badness")
+    table["verdict"] = [verdict(b) for b in table["badness"]]
+    table["sensors_off"] = [", ".join(sensors_off(row)) for _, row in table.iterrows()]
+    return table
+
+
+# Below FITS the calibration fits, above NO_FIT it doesn't; between, look at `sensors_off`. On every folder with a
+# known unit the right calibration scored below about 0.7 and wrong ones above about 3.
+FITS, NO_FIT = 1.0, 3.0
+# Largest deviation of each check seen with right calibrations, with margin (g, or fraction for the ratios). The
+# 250g is coarse (0.19 g seen); the 200g is often off and isn't in the score, it's only reported.
+TOLERANCES = {"18g-2g": 0.05, "50g-2g": 0.1, "250g-2g": 0.3, "200g-2g": 1.0, "50g/18g": 0.1, "250g/18g": 0.1,
+              "g_at_rest": 0.1}
+
+
+def verdict(badness):
+    """"fits", "check" (look at the sensors that are off) or "no fit"."""
+    return "fits" if badness < FITS else ("check" if badness <= NO_FIT else "no fit")
+
+
+def sensors_off(row):
+    """The checks of one calibration (a row of `identify_calibration`) outside `TOLERANCES`."""
+    off = []
+    for check, tolerance in TOLERANCES.items():
+        value = row.get(check)
+        if value is None or not np.isfinite(value):
+            continue
+        deviation = abs(value - 1) if check.endswith("/18g") or check == "g_at_rest" else abs(value)
+        if deviation > tolerance:
+            off.append(f"{check} {value:+.2f}" if not check.endswith("/18g") and check != "g_at_rest"
+                       else f"{check} {value:.2f}")
+    return off
+
+
+def best_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE, num_files=40, strict=False):
+    """
+    The best calibration for raw files and whether it fits.
+
+    Returns
+    -------
+    unit : int
+    calibration : str
+        e.g. "Texas_2018".
+    verdict : str
+        "fits", "check" or "no fit" (see `verdict`).
+    table : pandas.DataFrame
+        The full ranking (`identify_calibration`).
+
+    A warning is given for "check" and "no fit" naming the checks that are off; with `strict` a ValueError
+    instead. The pore pressure isn't checked here: a pressure calibration that doesn't fit shows after processing
+    (`SurveyResult.check_pressure`).
+    """
+    import warnings
+    table = identify_calibration(folder_or_files, calibration_file, num_files)
+    name = table.index[0]
+    best = table.iloc[0]
+    unit, calibration = int(name.split()[0][2:]), name.split()[1]
+    if best["verdict"] != "fits":
+        where = folder_or_files if isinstance(folder_or_files, str) else f"{len(folder_or_files)} files"
+        message = (f"{where}: best calibration {name} {'does not fit' if best['verdict'] == 'no fit' else 'needs checking'} "
+                   f"(score {best['badness']:.2f}; off: {best['sensors_off'] or 'none'})")
+        if strict:
+            raise ValueError(message)
+        warnings.warn(message, stacklevel=2)
+    return unit, calibration, best["verdict"], table

@@ -77,6 +77,21 @@ for the next best). On the Virginia Tech FRF data (2015--2016) it identified
 BlueDrop 2 with the Texas_2018 calibration. On the DUNEX 2021 data, whose folders
 are labelled by unit, it picks the labelled unit for every folder.
 
+Every calibration gets a verdict: *fits* (badness below 1), *check* (1--3) or
+*no fit* (above 3); on all 8 folders with a known unit the right calibration
+scores below about 0.7. `sensors_off` names the checks outside their tolerance
+(offsets against the 2g sensor: 18g 0.05 g, 50g 0.1 g, 250g 0.3 g, 200g 1 g;
+impact ratios 10 %; magnitude at rest 0.1 g), so a partial fit shows which
+sensors to trust: Herschel Island and the VT Cannon Beach data fit BlueDrop 1
+Duck_2019 except for the 250g sensor (about $-0.4$ g). The ranking always has a
+best calibration, even when none fits: `bluedrop.best_calibration(folder)` returns
+it with the verdict and warns for *check* and *no fit* (`strict=True` raises
+instead). The pore pressure isn't part of these checks; a pressure calibration
+that doesn't fit shows after processing (pressure response, see Processing
+Workflow). The rest periods are found once from the raw counts and every check
+uses the same rows for every calibration, so the calibrations are compared on
+the same samples.
+
 The pore pressure reads about 6--12 kPa in air and the offset drifts during a
 survey (see Known Issues).
 

@@ -51,8 +51,8 @@ def build(folders, tiers, workers, max_per_tier, seed=0):
     out = []
     for i, folder in enumerate(folders, start=1):
         t = time.perf_counter()
-        best = bd.identify_calibration(folder).index[0]
-        unit, date = int(best.split()[0][2:]), best.split()[1]
+        unit, date, fit, _ = bd.best_calibration(folder)
+        best = f"BD{unit} {date}" + ("" if fit == "fits" else f", calibration {fit}")
         result = bd.Survey(bd.SurveyConfig(data_dir=folder, unit=unit, calibration=date)).process(workers=workers)
         found = {tier: [] for tier in tiers}
         for f in result.files:
