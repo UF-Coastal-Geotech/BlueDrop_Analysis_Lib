@@ -58,11 +58,11 @@ def score_calibration(counts, calibration):
     res["g_at_rest"] = np.median(magnitude[still]) if still.sum() > 2000 else np.nan
     res["badness"] = (sum(abs(res[f"{k}-2g"]) for k in ["18g", "50g", "250g"])
                       + 10 * sum(abs(res[f"{k}/18g"] - 1) for k in ["50g", "250g"] if np.isfinite(res[f"{k}/18g"]))
-                      + 10 * (abs(res["g_at_rest"] - 1) if np.isfinite(res["g_at_rest"]) else 1))
+                      + 10 * (abs(res["g_at_rest"] - 1) if np.isfinite(res["g_at_rest"]) else 0))
     return res
 
 
-def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE, num_files=12):
+def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_FILE, num_files=40):
     """
     Score every calibration against raw files.
 
@@ -77,7 +77,15 @@ def identify_calibration(folder_or_files, calibration_file=DEFAULT_CALIBRATION_F
     -------
     pandas.DataFrame
         One row per calibration ("BD<unit> <date>"), sorted by badness (best first), with the checks: sensor
-        offsets against the 2g sensor (g), sensor ratios during impacts, magnitude at rest (g).
+        offsets against the 2g sensor (g), sensor ratios during impacts, magnitude at rest (g). A check that
+        can't be made (no impacts, the probe never still) is NaN and left out of the badness.
+
+    Notes
+    -----
+    On the data with known calibrations the right one scores below about 0.7 and wrong ones above 3. Between,
+    look at the individual checks: a probe lying tilted on a beach or deck between drops raises `g_at_rest`
+    (e.g. 0.83 g on the Zenodo beach data) without the calibration being wrong. Fewer files miss impacts and
+    rest periods; 12 files gave scores up to 2.1 on folders whose calibration fits at 0.4 with 40.
     """
     if isinstance(folder_or_files, str):
         files = sorted(glob.glob(os.path.join(folder_or_files, "*.bin")))
