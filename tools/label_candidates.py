@@ -23,6 +23,7 @@ import time
 import warnings
 
 import numpy as np
+import pandas as pd
 
 import bluedrop as bd
 from bluedrop.constants import SAMPLE_RATE_HZ
@@ -73,6 +74,54 @@ def build(folders, tiers, workers, max_per_tier, seed=0):
         print(f"{time.strftime('%H:%M:%S')}  [{i}/{len(folders)}] {os.path.relpath(folder, REPO_DIR)[-60:]}: {counts} "
               f"({best}, {time.perf_counter() - t:.0f} s)", flush=True)
     return out
+
+
+def from_outputs(out_dir, tiers, max_per_tier=0, seed=0):
+    """Candidates from saved results (`SurveyResult.save` / `bluedrop.process_tree`), without processing again."""
+    rng = random.Random(seed)
+    out = []
+    for path, _, names in os.walk(out_dir):
+        if "drops.csv" not in names or "config.json" not in names:
+            continue
+        with open(os.path.join(path, "config.json")) as f:
+            cfg = json.load(f)
+        drops = pd.read_csv(os.path.join(path, "drops.csv"))
+        if "tier" not in drops:
+            continue
+        found = []
+        for r in drops[drops["tier"].isin(tiers)].itertuples():
+            value = lambda v: None if pd.isna(v) else (int(v) if isinstance(v, (int, np.integer)) else float(v))  # noqa: E731
+            found.append({"folder": os.path.relpath(cfg["data_dir"], REPO_DIR) if os.path.isabs(cfg["data_dir"])
+                          else cfg["data_dir"], "unit": cfg["unit"], "calibration": cfg["calibration"],
+                          "file": r.file, "drop": int(r.drop), "peak": int(r.peak_index),
+                          "release": None if pd.isna(r.release_index) else int(r.release_index),
+                          "impulse_start": None if pd.isna(r.impulse_start_index) else int(r.impulse_start_index),
+                          "impulse_end": None if pd.isna(r.impulse_end_index) else int(r.impulse_end_index),
+                          "tier": r.tier, "medium": r.medium, "file_status": r.file_status,
+                          "score": value(r.score), "peak_g": value(r.max_decel_g), "fall_s": value(r.fall_time_s),
+                          "dip_s": value(r.dip_s), "fall_depth_g": value(r.fall_depth_g), "fall_low_s": value(r.fall_low_s),
+                          "pressure_rate_kpa_s": value(r.pressure_rate_before_impact_kpa_s), "noise_g": value(r.noise_g),
+                          "impact_snr": value(r.impact_snr), "fall_snr": value(r.fall_snr)})
+        if max_per_tier and len(found) > max_per_tier:
+            found = rng.sample(found, max_per_tier)
+        out += found
+    return out
+
+
+def upgrade_labels(path):
+    """Rewrite a labels file written with fewer columns (older FIELDS) with the current columns, keeping its rows."""
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        rows = list(csv.reader(f))
+    if not rows or rows[0] == FIELDS:
+        return
+    header = rows[0]
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, FIELDS)
+        writer.writeheader()
+        for r in rows[1:]:
+            writer.writerow({k: v for k, v in zip(header, r) if k in FIELDS})
 
 
 def read_labels(path):
@@ -143,6 +192,7 @@ class Labeler:
     def save(self, label):
         i = self.order[self.pos]
         c = self.items[i]
+        upgrade_labels(self.path)
         new = not os.path.exists(self.path)
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", newline="") as f:
@@ -203,6 +253,8 @@ class Labeler:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--folders", nargs="+", help="Folders to take candidates from (default: the evaluation set)")
+    parser.add_argument("--from-outputs", help="Take the candidates from saved results (e.g. a process-tree output "
+                                               "directory) instead of processing")
     parser.add_argument("--tiers", nargs="+", default=["possible"], choices=["drop", "possible", "rejected"])
     parser.add_argument("--max-per-tier", type=int, default=0, help="Random sample of at most this many per tier "
                                                                      "and folder (0 = all)")
@@ -214,7 +266,10 @@ def main():
     tag = "-".join(args.tiers) + (f"-max{args.max_per_tier}" if args.max_per_tier else "") + \
         ("-custom" if args.folders else "-evaluation")
     cache = os.path.join(LABEL_DIR, f"candidates_{tag}.json")
-    if os.path.exists(cache) and not args.rebuild:
+    if args.from_outputs:
+        candidates = from_outputs(args.from_outputs, args.tiers, args.max_per_tier)
+        print(f"{len(candidates)} candidates from {args.from_outputs}")
+    elif os.path.exists(cache) and not args.rebuild:
         with open(cache) as f:
             candidates = json.load(f)
         print(f"{len(candidates)} candidates from {cache}")
