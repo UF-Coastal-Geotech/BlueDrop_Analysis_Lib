@@ -232,6 +232,59 @@ def detection_record(result, problems, still_unconfirmed, no_drop):
                       for d in result.drops]}
 
 
+def apply_decisions(result, decisions, problems, context, origin, tolerance=1000):
+    """
+    Apply review decisions (`config.DropDecision`) to the detected candidates of a file: accept, reject, replace
+    the window, or add a drop the detector missed. The review reasons about decided candidates are dropped.
+    Returns True when the file has no drop left to process.
+    """
+    for dec in decisions:
+        near = [d for d in result.drops if abs(d.window.peak - dec.peak) <= tolerance]
+        match = min(near, key=lambda d: abs(d.window.peak - dec.peak)) if near else None
+        window_given = dec.release is not None
+        if match is None:
+            if dec.decision == "drop" and window_given:
+                window = DropWindow(peak=dec.peak, release=dec.release, impulse_start=dec.impulse_start,
+                                    impulse_end=dec.impulse_end, manual=True)
+                drop = DropResult(file=result.file, index=len(result.drops) + 1, window=window,
+                                  evidence={"tier": "drop", "reviewed": "added"})
+                set_medium(drop, context, origin)
+                result.drops.append(drop)
+            continue
+        prefix = f"drop {match.index}:"
+        problems[:] = [p for p in problems if not p.startswith(prefix)]
+        result.reasons[:] = [r for r in result.reasons if not r.startswith(prefix)]
+        evidence = dict(match.evidence or {})
+        if dec.decision == "not a drop":
+            match.rejected = "reviewed: not a drop"
+            match.window.problems = ["not a drop: reviewed"]
+            evidence["tier"] = "rejected"
+        else:
+            match.rejected = None
+            if window_given:
+                w = match.window
+                w.release, w.impulse_start, w.impulse_end, w.manual = (dec.release, dec.impulse_start,
+                                                                       dec.impulse_end, True)
+                w.problems = []
+                set_medium(match, context, origin)
+            else:
+                match.window.problems = [p for p in match.window.problems if not p.startswith("not a drop")]
+            evidence["tier"] = "drop"
+        evidence["reviewed"] = dec.decision + (" (window picked)" if window_given else "")
+        match.evidence = evidence
+    return not any(not d.rejected for d in result.drops)
+
+
+def _reviewed(result, note, problems):
+    """A file marked as reviewed leaves the review list; its reasons stay, marked as reviewed."""
+    if note is None:
+        return result
+    if result.status == NEEDS_REVIEW or problems:
+        result.status = PROCESSED if any(d.processed for d in result.drops) else NO_DROP
+    result.reasons.append("reviewed" + (f": {note}" if note else ""))
+    return result
+
+
 def file_identity(path):
     """Size and first / last sample counter of a raw file, to notice when a stored detection is out of date."""
     first, last, _ = counter_range(path)
@@ -277,7 +330,8 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
                  detection=falls.FallDetectionConfig(), manual_drops=(), previous=None, following=None,
                  previous_pressure=None, following_pressure=None,
                  max_integration_residual=0.5, pressure_cp=DEFAULT_PRESSURE_CP,
-                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None, loaded=None):
+                 pressure_lag_s=DEFAULT_PRESSURE_LAG_S, stored_detection=None, loaded=None, decisions=(),
+                 reviewed_note=None):
     """
     Read, calibrate, detect and integrate every drop in one file.
 
@@ -303,6 +357,10 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         Drops whose integration residual (m/s) is larger are processed but the file is marked for review.
     pressure_cp, pressure_lag_s : float, optional
         Pore pressure correction (Bernoulli pressure coefficient and filter lag, see `processing.pressure`).
+    decisions : sequence of config.DropDecision, optional
+        Review decisions on this file's candidates (`apply_decisions`).
+    reviewed_note : str, optional
+        Not None when the file was marked as reviewed: it doesn't stay up for review.
     loaded : tuple, optional
         (RawFile, sensors, stitched acceleration) of this file, when the caller already read it. The acceleration
         must have been stitched from `accelerometers`.
@@ -379,8 +437,10 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         problems, still_unconfirmed, no_drop = restore_detection(result, stored_detection, context, origin)
         result.detection = stored_detection
         result.detection_source = "stored"
+    if decisions:
+        no_drop = apply_decisions(result, decisions, problems, context, origin) and no_drop
     if no_drop:
-        return result
+        return _reviewed(result, reviewed_note, problems)
 
     # Drops with a complete window are processed even when the file needs review, so only the uncertain parts
     # have to be looked at again
@@ -441,6 +501,7 @@ def process_file(path, calibration, accelerometers=DEFAULT_ACCELEROMETERS,
         result.status = PROCESSED if any(d.processed for d in result.drops) else NO_DROP
     else:
         result.status = NEEDS_REVIEW
+    _reviewed(result, reviewed_note, problems)
     rejected = [d for d in result.drops if d.rejected]
     if rejected:
         result.reasons.append(f"{len(rejected)} acceleration peak(s) rejected: no fall before "

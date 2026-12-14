@@ -56,6 +56,33 @@ class ManualDrop:
     impulse_end: int
 
 
+DECISIONS = ("drop", "not a drop")
+
+
+@dataclass
+class DropDecision:
+    """
+    A reviewer's decision on a drop candidate, matched to the candidate of `file` whose peak is within 0.5 s of
+    `peak` (sample from the start of the file). "drop" accepts it (with release, impulse_start and impulse_end its
+    window is replaced, e.g. picked by hand); "not a drop" rejects it. A "drop" with a window and no candidate
+    near `peak` adds a drop the detector missed. Unlike manual drops, decisions leave the file's other drops alone.
+    """
+    file: str
+    peak: int
+    decision: str
+    release: int = None
+    impulse_start: int = None
+    impulse_end: int = None
+    note: str = ""
+
+
+@dataclass
+class ReviewedFile:
+    """A file whose remaining review reasons were looked at and accepted (it leaves the review list)."""
+    file: str
+    note: str = ""
+
+
 @dataclass
 class SurveyConfig:
     """
@@ -116,6 +143,10 @@ class SurveyConfig:
         Drop detector and its thresholds: `FallDetectionConfig` (default, `detection.falls`) or
         `LegacyDetectionConfig` (the original algorithm, for comparisons).
     drop_type_overrides : list of DropTypeOverride
+    drop_decisions : list of DropDecision
+        Review decisions per candidate (`decide`), applied every time the file is processed.
+    reviewed_files : list of ReviewedFile
+        Files whose remaining review reasons were accepted (`mark_reviewed`).
     manual_drops : list of ManualDrop
     """
     data_dir: str
@@ -146,6 +177,8 @@ class SurveyConfig:
     detection: object = field(default_factory=FallDetectionConfig)
     drop_type_overrides: list = field(default_factory=list)
     manual_drops: list = field(default_factory=list)
+    drop_decisions: list = field(default_factory=list)
+    reviewed_files: list = field(default_factory=list)
 
     def __post_init__(self):
         if not self.name:
@@ -200,6 +233,51 @@ class SurveyConfig:
             return "water", "default"
         return ("air" if medium == "air" else "water"), "detected"
 
+    def decide(self, file, peak, decision, release=None, impulse_start=None, impulse_end=None, note=""):
+        """
+        Record a review decision on the candidate of `file` at `peak` (sample from the file start), replacing an
+        earlier decision on the same candidate:
+
+            cfg.decide("bLog0054", 71902, "drop")                       # accept the detected window
+            cfg.decide("bLog0054", 71902, "drop", 71162, 71768, 72011)  # with a window picked by hand
+            cfg.decide("bLog0054", 25734, "not a drop")
+        """
+        if decision not in DECISIONS:
+            raise ValueError(f"decision must be one of {DECISIONS}")
+        window = [release, impulse_start, impulse_end]
+        if any(v is not None for v in window) and any(v is None for v in window):
+            raise ValueError("Give release, impulse_start and impulse_end together")
+        if release is not None and not release < impulse_start < impulse_end:
+            raise ValueError("Expected release < impulse_start < impulse_end")
+        self.undecide(file, peak)
+        to_int = lambda v: None if v is None else int(v)  # noqa: E731
+        self.drop_decisions.append(DropDecision(file_key(file), int(peak), decision, to_int(release),
+                                                to_int(impulse_start), to_int(impulse_end), note))
+
+    def undecide(self, file, peak, tolerance=1000):
+        """Remove the decision on the candidate of `file` at `peak` (within `tolerance` samples)."""
+        key = file_key(file)
+        self.drop_decisions = [d for d in self.drop_decisions
+                               if not (d.file == key and abs(d.peak - int(peak)) <= tolerance)]
+
+    def decisions_for(self, file):
+        key = file_key(file)
+        return [d for d in self.drop_decisions if d.file == key]
+
+    def mark_reviewed(self, file, note=""):
+        """Accept the remaining review reasons of `file` (e.g. a pressure rise without an impact)."""
+        self.unmark_reviewed(file)
+        self.reviewed_files.append(ReviewedFile(file_key(file), note))
+
+    def unmark_reviewed(self, file):
+        key = file_key(file)
+        self.reviewed_files = [r for r in self.reviewed_files if r.file != key]
+
+    def reviewed_note(self, file):
+        """The note of a file marked as reviewed, None when it isn't."""
+        key = file_key(file)
+        return next((r.note for r in self.reviewed_files if r.file == key), None)
+
     def add_manual_drop(self, file, release, impulse_start, impulse_end):
         """Add a hand picked drop (sample indices from the start of the file)."""
         if not release < impulse_start < impulse_end:
@@ -247,6 +325,8 @@ class SurveyConfig:
         data["detection"] = _detection_from_dict(method, detection)
         data["drop_type_overrides"] = [DropTypeOverride(**o) for o in data.get("drop_type_overrides", [])]
         data["manual_drops"] = [ManualDrop(**m) for m in data.get("manual_drops", [])]
+        data["drop_decisions"] = [DropDecision(**d) for d in data.get("drop_decisions", [])]
+        data["reviewed_files"] = [ReviewedFile(**r) for r in data.get("reviewed_files", [])]
         return cls(**data)
 
     def save(self, path):

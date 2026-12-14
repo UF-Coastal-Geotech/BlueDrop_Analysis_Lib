@@ -49,11 +49,23 @@ the fall) are kept in the drops table with the reason but don't put the file up
 for review. All other drops of a file that needs review are processed, so only
 the uncertain parts have to be looked at again.
 
-To review a file, plot it (interactively to read sample indices), pick the
-release, impact start and impact end, add them with
-`cfg.add_manual_drop(file, release, impulse_start, impulse_end)` and reprocess
-that file. Hand picked drops replace detection for the file and are saved with
-the config. `result.export_review_folder(folder)` copies the files that need
+Review decisions are saved in the config and applied every time the file is
+processed, from code, the command line or the GUI. They refer to a candidate by its
+peak sample (the candidate within 0.5 s of it), so they survive changes of the
+detector:
+
+```python
+cfg.decide("bLog0054", 71902, "drop")                        # accept a candidate
+cfg.decide("bLog0054", 71902, "drop", 71162, 71768, 72011)   # with a window picked by hand
+cfg.decide("bLog0054", 25734, "not a drop")                  # reject one
+cfg.decide("bLog0054", 90000, "drop", 89000, 89900, 90200)   # add a drop the detector missed
+cfg.mark_reviewed("bLog0054", "pressure rise is the probe being lowered")
+```
+
+Decided candidates lose their review reasons; a file marked as reviewed leaves
+the review list with its reasons kept and marked as reviewed. The drops table
+says which drops were decided (`reviewed`). `cfg.add_manual_drop(file, release,
+impulse_start, impulse_end)` still replaces detection for the whole file. `result.export_review_folder(folder)` copies the files that need
 review to a folder for people who prefer working with files.
 
 == Stitching accelerometers

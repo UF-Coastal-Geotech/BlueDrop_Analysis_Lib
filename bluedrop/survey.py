@@ -125,7 +125,7 @@ class Survey:
         a file boundary. `stored_detection` is the file's detection record from an earlier run.
         """
         cfg = self.config
-        if stored_detection is not None and not cfg.manual_drops_for(path):
+        if stored_detection is not None and not cfg.manual_drops_for(path) and not cfg.decisions_for(path):
             # A stored file without drops doesn't need to be read again
             result = stored_no_drop(path, stored_detection)
             if result is not None:
@@ -135,7 +135,8 @@ class Survey:
         context_pressure = [None if x[1] is None else x[1]["pore_pressure"].to_numpy() for x in loaded]
         raw, sensors, accel = self._load(path)
         result = process_file(path, self.calibration, self.accelerometers, cfg.detection,
-                              manual_drops=cfg.manual_drops_for(path), previous=context[0], following=context[1],
+                              manual_drops=cfg.manual_drops_for(path), decisions=cfg.decisions_for(path),
+                              reviewed_note=cfg.reviewed_note(path), previous=context[0], following=context[1],
                               previous_pressure=context_pressure[0], following_pressure=context_pressure[1],
                               max_integration_residual=cfg.max_integration_residual, pressure_cp=cfg.pressure_cp,
                               pressure_lag_s=cfg.pressure_lag_s, stored_detection=stored_detection,
@@ -381,6 +382,7 @@ class SurveyResult:
                 w = d.window
                 row = {"file": f.file, "drop": d.index, "file_status": f.status, "processed": d.processed,
                        "manual": w.manual, "rejected": d.rejected, "tier": (d.evidence or {}).get("tier"),
+                       "reviewed": (d.evidence or {}).get("reviewed"),
                        "score": (d.evidence or {}).get("score"), "dip_s": (d.evidence or {}).get("dip_s"),
                        "fall_depth_g": (d.evidence or {}).get("fall_depth_g"),
                        "fall_low_s": (d.evidence or {}).get("fall_low_s"),
