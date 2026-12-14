@@ -159,8 +159,14 @@ feature separates drops (confident and labelled) from the labelled non-drops
 (area under the ROC curve): impact SNR 0.92, fall SNR 0.92, noise level 0.91,
 peak 0.84, fall depth below the held level 0.61. The noise filter keeps all 3
 labelled drops and 30 of the 121 non-drops (40 of the 134 candidates).
-The thresholds were chosen on these labels, with only 3 positives; they should
-be checked on candidates they weren't chosen on (Kiptoo).
+The thresholds were chosen on these labels, with only 3 positives. A second round
+on candidates they weren't chosen on, the 60 possible drops of the Kiptoo
+surveys, gave 0 drops, 57 not a drop and 3 unsure: there the non-drops come in
+quiet conditions (noise 0.08 g, impact SNR 76), so the filter doesn't separate
+them. Over both rounds 3 of 194 possible drops were drops; the weaker-fall rule
+mostly finds the probe moving on the rope. Possible drops still put their files
+up for review: a single survey has a handful, and a real weak drop (Louisiana
+bLog0054) isn't lost.
 
 The evidence stored for every candidate is the input a classifier would use.
 With more labels, a gradient boosted tree or random forest could replace the
