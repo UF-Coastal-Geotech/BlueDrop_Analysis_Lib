@@ -15,11 +15,16 @@ Processing a whole survey folder.
 """
 
 DETECTIONS_FILE = "detections.json"
+RESULT_FILE = "result.json"
+RESULT_FORMAT = 1
+# Config fields that only affect single files (review): saved results stay valid for the other files
+REVIEW_FIELDS = ("drop_decisions", "reviewed_files", "manual_drops", "drop_type_overrides")
 # Sensor checks already made in this session, by calibration and files (`Survey.check_sensors`)
 _SENSOR_CHECKS = {}
 DETECTIONS_FORMAT = 1
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import glob
+import hashlib
 import json
 import multiprocessing
 import os
@@ -34,7 +39,9 @@ from bluedrop.constants import GRAVITY, SAMPLE_RATE_HZ
 from bluedrop.io import find_recordings, load_calibration, load_tip
 from bluedrop.io.identify import check_sensors
 from bluedrop.io.raw import UnreadableFileError
-from bluedrop.pipeline import NEEDS_REVIEW, file_identity, load_sensors, process_file, stored_no_drop
+from bluedrop.detection.common import DropWindow
+from bluedrop.pipeline import (NEEDS_REVIEW, DropResult, FileResult, file_identity, load_sensors, process_file,
+                               stored_no_drop)
 from bluedrop.processing.stitch import SENSOR_RANGES_G, stitch_accelerometers
 from bluedrop.processing.bearing import bearing_table, rope_length
 
@@ -55,6 +62,7 @@ class Survey:
         # Accelerometers used for processing: the config's, minus those the sensor check leaves out
         self.accelerometers = list(config.accelerometers)
         self.sensor_check = None
+        self.sensor_check_key = None
 
     def check_sensors(self):
         """
@@ -63,15 +71,11 @@ class Survey:
         the checks, is never left out. Returns the check (`bluedrop.io.identify.check_sensors`).
         """
         if self.sensor_check is None:
-            # On the folder's files, not only the selected ones: the fit belongs to the folder and the calibration,
-            # and a check on a few files would be unreliable
-            pattern = os.path.join(self.config.data_dir, "**" if self.config.recursive else "", "*.[bB][iI][nN]")
-            files = sorted(glob.glob(pattern, recursive=self.config.recursive)) or self.files()
-            key = (self.calibration.unit, self.calibration.date, tuple(sorted(self.calibration.offsets.items())),
-                   tuple(sorted(self.calibration.scales.items())), tuple((f, os.path.getsize(f)) for f in files))
+            files, key = self._sensor_check_files()
             if key not in _SENSOR_CHECKS:
                 _SENSOR_CHECKS[key] = check_sensors(files, self.calibration)
             self.sensor_check = _SENSOR_CHECKS[key]
+            self.sensor_check_key = key
             dropped = [a for a in self.accelerometers if a in self.sensor_check["untrusted"] and a != "2g_accel"]
             if dropped:
                 self.accelerometers = [a for a in self.accelerometers if a not in dropped]
@@ -82,6 +86,32 @@ class Survey:
                               f"and put the file up for review. SurveyConfig(check_sensors=False) uses every "
                               f"configured sensor.", stacklevel=3)
         return self.sensor_check
+
+    def _sensor_check_files(self):
+        """
+        The files the sensor check runs on, and a key of the check: the calibration and the files' names and
+        sizes. The check runs on the folder's files, not only the selected ones: the fit belongs to the folder
+        and the calibration, and a check on a few files would be unreliable.
+        """
+        pattern = os.path.join(self.config.data_dir, "**" if self.config.recursive else "", "*.[bB][iI][nN]")
+        files = sorted(glob.glob(pattern, recursive=self.config.recursive)) or self.files()
+        text = repr((self.calibration.unit, self.calibration.date, sorted(self.calibration.offsets.items()),
+                     sorted(self.calibration.scales.items()),
+                     [(os.path.relpath(f, self.config.data_dir), os.path.getsize(f)) for f in files]))
+        return files, hashlib.sha1(text.encode()).hexdigest()
+
+    def use_saved_sensor_check(self, check, key):
+        """
+        Use a sensor check saved with earlier results (result.json) instead of running it, when the calibration
+        and the raw files' names and sizes are the same. Returns True when it was used.
+        """
+        if check is None or key is None or self.sensor_check is not None:
+            return False
+        if self._sensor_check_files()[1] != key:
+            return False
+        _SENSOR_CHECKS[key] = check
+        self.check_sensors()
+        return True
 
     @classmethod
     def load(cls, config_path):
@@ -239,6 +269,7 @@ class Survey:
         ordered = [results[t[0]] for t in sorted(tasks, key=lambda t: (os.path.basename(t[0]).lower(), t[0]))]
         result = SurveyResult(self.config, ordered)
         result.accelerometers, result.sensor_check = list(self.accelerometers), self.sensor_check
+        result.sensor_check_key = self.sensor_check_key
         result.check_pressure()
         return result
 
@@ -263,6 +294,72 @@ class Survey:
         """Reload the calibrated sensors (with Time in s) of a file, e.g. for plotting."""
         path = next(p for p in self.files() if os.path.basename(p) in (file, file + ".bin"))
         return load_sensors(path, self.calibration)[1]
+
+
+def profile_path(output_dir, file, index):
+    return os.path.join(output_dir, "drops", f"{os.path.splitext(file)[0]}_drop{index}.csv")
+
+
+def _value(v):
+    """A value read from a CSV: None for missing, Python scalars otherwise."""
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return None
+    if isinstance(v, np.generic):
+        return v.item()
+    return v
+
+
+def _jsonable(value):
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
+IMPULSE_COLUMNS = {"time_s": "Time", "accel_m_s2": "accel", "velocity_m_s": "velocity", "depth_m": "displacement"}
+PRESSURE_COLUMNS = ["pressure_kpa", "pressure_corrected_kpa", "excess_pore_pressure_kpa"]
+EVIDENCE_COLUMNS = {"tier": "tier", "reviewed": "reviewed", "score": "score", "dip_s": "dip_s",
+                    "fall_depth_g": "fall_depth_g", "fall_low_s": "fall_low_s", "noise_g": "noise_g",
+                    "impact_snr": "impact_snr", "fall_snr": "fall_snr",
+                    "pressure_rate_before_impact_kpa_s": "pressure_rate_kpa_s",
+                    "pressure_rate_error_kpa_s": "pressure_rate_error_kpa_s"}
+
+
+def _load_drop(output_dir, file_result, r, evidence_by_peak, config):
+    """A DropResult from a saved drops.csv row and its profile CSV."""
+    v = {k: _value(x) for k, x in r.items()}
+    as_int = lambda x: None if x is None else int(x)  # noqa: E731
+    window = DropWindow(peak=int(v["peak_index"]), release=as_int(v.get("release_index")),
+                        impulse_start=as_int(v.get("impulse_start_index")),
+                        impulse_end=as_int(v.get("impulse_end_index")),
+                        problems=[p for p in str(v.get("problems") or "").split("; ") if p],
+                        manual=bool(v.get("manual")))
+    evidence = dict(evidence_by_peak.get(window.peak) or {})
+    for column, key in EVIDENCE_COLUMNS.items():
+        if column in v and (v[column] is not None or key in ("tier", "reviewed")):
+            evidence[key] = v[column]
+    if not evidence.get("reviewed"):
+        evidence.pop("reviewed", None)
+    drop = DropResult(file=file_result.file, index=int(v["drop"]), window=window, medium=v.get("medium"),
+                      air_fraction=v.get("air_fraction"), drop_type=v.get("drop_type"),
+                      drop_type_source=v.get("drop_type_source"),
+                      integration_residual=v.get("integration_residual_m_s"), rejected=v.get("rejected"),
+                      evidence=evidence or None, pressure_response=v.get("pressure_response"))
+    drop.rope_length_at_impact = v.get("rope_length_at_impact_m")
+    if v.get("processed"):
+        profile = pd.read_csv(profile_path(output_dir, file_result.file, drop.index), index_col="sample")
+        profile.index.name = None
+        drop.impulse = profile[list(IMPULSE_COLUMNS)].rename(columns=IMPULSE_COLUMNS)
+        for area in config.area_types:
+            columns = [c for c in profile if c.endswith(f"_{area}") or c.startswith(f"qsbc_{area[:4]}_")]
+            if columns:
+                drop.bearing[area] = profile[columns]
+        if all(c in profile for c in PRESSURE_COLUMNS):
+            drop.pressure = profile[PRESSURE_COLUMNS]
+    return drop
 
 
 def _process_chunk(config, tasks):
@@ -306,6 +403,8 @@ class SurveyResult:
         self.files = files
         self.accelerometers = list(config.accelerometers)      # used for processing (see Survey.check_sensors)
         self.sensor_check = None
+        self.sensor_check_key = None
+        self.saved = None          # result.json of loaded results (`load`)
         self.pressure_ok = None
         self.median_pressure_response = None
 
@@ -444,22 +543,80 @@ class SurveyResult:
     def save(self, output_dir):
         """
         Save config.json, files.csv, drops.csv, detections.json (the drop windows of every file, with and
-        without drops, for `Survey.process(reuse=...)`) and one profile CSV per processed drop in `drops/`.
-        Nothing is written to the data folder.
+        without drops, for `Survey.process(reuse=...)`), result.json (what the results were made with, for
+        `load`) and one profile CSV per processed drop in `drops/`. Nothing is written to the data folder.
         """
+        from bluedrop import __version__
         os.makedirs(os.path.join(output_dir, "drops"), exist_ok=True)
         self.config.save(os.path.join(output_dir, "config.json"))
+        info = {"format": RESULT_FORMAT, "bluedrop_version": __version__, "config": self.config.to_dict(),
+                "accelerometers": list(self.accelerometers), "sensor_check": _jsonable(self.sensor_check),
+                "sensor_check_key": self.sensor_check_key, "pressure_ok": self.pressure_ok,
+                "median_pressure_response": self.median_pressure_response}
+        with open(os.path.join(output_dir, RESULT_FILE), "w") as f:
+            json.dump(info, f, indent=1)
+        stale = glob.glob(os.path.join(output_dir, "drops", "*.csv"))
         with open(os.path.join(output_dir, DETECTIONS_FILE), "w") as f:
             json.dump(self.detections(), f, indent=1)
         self.files_table().to_csv(os.path.join(output_dir, "files.csv"), index=False)
         self.drops_table().to_csv(os.path.join(output_dir, "drops.csv"), index=False)
+        written = set()
         for f in self.files:
             for d in f.drops:
                 if d.processed:
-                    stem = os.path.splitext(f.file)[0]
-                    self.drop_profile(f.file, d.index).to_csv(
-                        os.path.join(output_dir, "drops", f"{stem}_drop{d.index}.csv"), index_label="sample")
+                    path = profile_path(output_dir, f.file, d.index)
+                    self.drop_profile(f.file, d.index).to_csv(path, index_label="sample")
+                    written.add(os.path.abspath(path))
+        for path in stale:          # profiles of drops that are no longer processed
+            if os.path.abspath(path) not in written:
+                os.remove(path)
         return output_dir
+
+    @classmethod
+    def load(cls, output_dir, config=None):
+        """
+        Saved results (`save`) without processing: files, drops, drop windows, candidates and the profiles of the
+        processed drops, as they were saved. `config` (default: the saved config.json) replaces the config,
+        e.g. with another data folder or newer review decisions; the results aren't changed by it (see
+        `bluedrop.Project.load_results`, which processes the files whose decisions changed). `saved` holds
+        result.json: the library version and config the results were made with.
+        """
+        with open(os.path.join(output_dir, RESULT_FILE)) as f:
+            info = json.load(f)
+        if info.get("format", RESULT_FORMAT) > RESULT_FORMAT:
+            raise ValueError(f"Results format {info['format']} is newer than this library supports")
+        saved_config = SurveyConfig.from_dict(info["config"])
+        config = saved_config if config is None else config
+        with open(os.path.join(output_dir, DETECTIONS_FILE)) as f:
+            detections = json.load(f).get("files", {})
+        files_table = pd.read_csv(os.path.join(output_dir, "files.csv"), keep_default_na=False,
+                                  na_values=[""])
+        drops = pd.read_csv(os.path.join(output_dir, "drops.csv")) \
+            if os.path.getsize(os.path.join(output_dir, "drops.csv")) > 1 else pd.DataFrame()
+        by_file = {name: rows for name, rows in drops.groupby("file", sort=False)} if len(drops) else {}
+        files = []
+        for row in files_table.itertuples(index=False):
+            path = row.path
+            if not os.path.exists(path):           # the data folder moved
+                path = os.path.join(config.data_dir, os.path.relpath(row.path, saved_config.data_dir))
+            record = detections.get(row.file)
+            f = FileResult(file=row.file, path=path, status=row.status,
+                           reasons=[r for r in str(_value(row.reasons) or "").split("; ") if r],
+                           num_samples=int(row.samples), max_accel_g=_value(row.max_accel_g),
+                           max_pressure_kpa=_value(row.max_pressure_kpa), detection=record,
+                           detection_source="saved")
+            evidence_by_peak = {d["peak"]: d.get("evidence") for d in (record or {}).get("drops", [])}
+            for r in (by_file.get(row.file).to_dict("records") if row.file in by_file else []):
+                f.drops.append(_load_drop(output_dir, f, r, evidence_by_peak, config))
+            files.append(f)
+        result = cls(config, files)
+        result.accelerometers = info.get("accelerometers", list(config.accelerometers))
+        result.sensor_check = info.get("sensor_check")
+        result.sensor_check_key = info.get("sensor_check_key")
+        result.pressure_ok = info.get("pressure_ok")
+        result.median_pressure_response = info.get("median_pressure_response")
+        result.saved = info
+        return result
 
     def export_review_folder(self, folder):
         """Copy the files that need review into `folder` (the data folder isn't changed)."""

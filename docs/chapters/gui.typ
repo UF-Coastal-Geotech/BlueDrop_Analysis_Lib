@@ -23,8 +23,19 @@ project.process(progress=print, workers=4)                 # saved in outputs/ma
 project.review_files()
 project.decide("bLog0054", 71902, "drop")                  # saved, the file processed again
 project = bd.Project.open("outputs/may22")                 # later
-project.load_results()                                     # from the stored drop windows
+project.load_results()                                     # the saved results
+project.notes                                              # what changed since
 ```
+
+Opening a project loads the saved results without processing (about 2 s for
+357 files): the tables, the drop windows and candidates, and the profiles of the
+processed drops. `result.json` records the library version and the settings
+they were made with. Files whose review decisions changed since the results were
+saved (a decision made but the results not saved) or whose raw data changed are
+processed again; other differences, a newer library version, changed settings,
+new files in the data folder, are listed in the log: process again to bring them
+in. The sensor check is saved too and not repeated while the raw files are the
+same.
 
 == Workflow
 

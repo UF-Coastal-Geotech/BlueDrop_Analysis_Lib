@@ -38,7 +38,7 @@ def test_cli_process_and_review(tmp_path, capsys):
     out = tmp_path / "out"
     main(["process", "--data-dir", MOUTH.data_dir, "--unit", "3", "--calibration", "Sequim_2021",
           "--out", str(out), "--quiet"])
-    assert sorted(os.listdir(out)) == ["config.json", "detections.json", "drops", "drops.csv", "files.csv"]
+    assert sorted(os.listdir(out)) == ["config.json", "detections.json", "drops", "drops.csv", "files.csv", "result.json"]
     main(["process", "--config", str(out / "config.json"), "--out", str(tmp_path / "again"), "--quiet"])
     assert (tmp_path / "again" / "drops.csv").read_text() == (out / "drops.csv").read_text()
     main(["review", str(out)])

@@ -12,15 +12,16 @@ they concern straight away. The GUI works through this class; it's just as usabl
     project = Project.open("outputs/may22")                    # later: reuses the stored drop windows
     project.load_results()
 """
+import json
 import os
 import warnings
 
 import numpy as np
 
-from bluedrop.config import SurveyConfig
+from bluedrop.config import SurveyConfig, file_key
 from bluedrop.constants import SAMPLE_RATE_HZ
 from bluedrop.io import best_calibration
-from bluedrop.survey import DETECTIONS_FILE, Survey
+from bluedrop.survey import DETECTIONS_FILE, REVIEW_FIELDS, RESULT_FILE, Survey, SurveyResult, _unchanged
 
 
 class Project:
@@ -37,6 +38,7 @@ class Project:
         self.output_dir = output_dir
         self.result = None
         self.unsaved = False            # results changed since the last save
+        self.notes = []                 # what differs between loaded results and now (`load_results`)
         self._survey = None
 
     # -- Creating and opening -------------------------------------------------------------------------------------
@@ -75,6 +77,17 @@ class Project:
         """True when the output folder has saved drop windows to reuse."""
         return os.path.exists(os.path.join(self.output_dir, DETECTIONS_FILE))
 
+    def _reuse_sensor_check(self):
+        """Use the sensor check saved with earlier results when the raw files are the same."""
+        path = os.path.join(self.output_dir, RESULT_FILE)
+        if os.path.exists(path) and self.config.check_sensors:
+            with open(path) as f:
+                info = json.load(f)
+            saved = SurveyConfig.from_dict(info["config"])
+            if (saved.unit, saved.calibration, saved.calibration_file) == \
+                    (self.config.unit, self.config.calibration, self.config.calibration_file):
+                self.survey.use_saved_sensor_check(info.get("sensor_check"), info.get("sensor_check_key"))
+
     @property
     def survey(self):
         if self._survey is None:
@@ -90,20 +103,94 @@ class Project:
     def process(self, progress=None, workers=1, redetect=False, mp_context=None):
         """
         Process the survey and save the results. Stored drop windows in the output folder are reused (and the
-        review decisions applied) unless `redetect`.
+        review decisions applied) unless `redetect`; so is the saved sensor check when the raw files are the same.
         """
         reuse = self.output_dir if self.has_results and not redetect else None
+        self._reuse_sensor_check()
         self.result = self.survey.process(progress=progress, workers=workers, reuse=reuse, mp_context=mp_context)
+        self.notes = []
         self.save()
         return self.result
 
     def load_results(self, progress=None, workers=1, mp_context=None):
-        """The results of a saved project: processed again from its stored drop windows (no detection)."""
+        """
+        The saved results of the project, without processing (`SurveyResult.load`). Files whose review decisions
+        changed since the results were saved, and files whose raw data changed, are processed again. `notes`
+        lists what else differs from when the results were made (library version, settings, new or missing
+        files): process again to bring those in. Results saved before result.json existed are processed again
+        from their stored drop windows.
+        """
         if not self.has_results:
             raise FileNotFoundError(f"{self.output_dir} has no results yet; use process()")
-        reuse = self.output_dir
-        self.result = self.survey.process(progress=progress, workers=workers, reuse=reuse, mp_context=mp_context)
+        if not os.path.exists(os.path.join(self.output_dir, RESULT_FILE)):
+            self.notes = ["Results saved by an older version of the library: processed again from the stored drop "
+                          "windows. Save to open them without processing next time."]
+            self.result = self.survey.process(progress=progress, workers=workers, reuse=self.output_dir,
+                                              mp_context=mp_context)
+            self.unsaved = True
+            return self.result
+        result = SurveyResult.load(self.output_dir, self.config)
+        self.result = result
+        info = result.saved
+        self.notes = self._differences(info)
+        self.survey.use_saved_sensor_check(info.get("sensor_check"), info.get("sensor_check_key"))
+        if self.survey.sensor_check is None:
+            self.survey.accelerometers = list(result.accelerometers)    # data folder changed: keep the saved ones
+        redo = self._files_to_reprocess(SurveyConfig.from_dict(info["config"]))
+        for i, (name, redetect) in enumerate(redo, start=1):
+            self.reprocess_file(name, redetect=redetect)
+            if progress is not None:
+                progress(i, len(redo), name)
+        if redo:
+            self.notes.append(f"Processed {len(redo)} file(s) again: review decisions or raw data changed since the "
+                              "results were saved.")
+        self.unsaved = bool(redo)
         return self.result
+
+    def _differences(self, info):
+        """What differs between the saved results and now, other than review decisions."""
+        from bluedrop import __version__
+        notes = []
+        if info.get("bluedrop_version") != __version__:
+            notes.append(f"Results made with bluedrop {info.get('bluedrop_version')}, this is {__version__}: "
+                         "process again to update them.")
+        saved = SurveyConfig.from_dict(info["config"]).to_dict()
+        current = self.config.to_dict()
+        changed = [k for k in current if k not in REVIEW_FIELDS + ("data_dir", "bluedrop_version", "name")
+                   and saved.get(k) != current[k]]
+        if changed:
+            notes.append(f"Settings changed since the results were made ({', '.join(changed)}): process again to "
+                         "apply them.")
+        if self.data_found:
+            on_disk = {os.path.basename(p) for p in self.survey.files()}
+            saved_files = {f.file for f in self.result.files}
+            new, missing = on_disk - saved_files, saved_files - on_disk
+            if new:
+                notes.append(f"{len(new)} file(s) in the data folder aren't in the results: process again to add them.")
+            if missing:
+                notes.append(f"{len(missing)} file(s) of the results are no longer in the data folder.")
+        else:
+            notes.append(f"The data folder {self.config.data_dir} wasn't found: the results can be looked at, not "
+                         "reviewed or processed.")
+        return notes
+
+    def _files_to_reprocess(self, saved_config):
+        """(file, redetect) for files whose review decisions or raw data changed since the results were saved."""
+        if not self.data_found:
+            return []
+        def entries(config, field):
+            return {(getattr(e, "file", None), repr(e)) for e in getattr(config, field)}
+        changed = set()
+        for field in REVIEW_FIELDS:
+            for name, _ in entries(saved_config, field) ^ entries(self.config, field):
+                changed |= {f.file for f in self.result.files} if name is None else {file_key(name)}
+        redo = {}
+        for f in self.result.files:
+            if f.detection is not None and os.path.exists(f.path) and not _unchanged(f.path, f.detection):
+                redo[f.file] = True
+            elif f.file in changed:
+                redo.setdefault(f.file, False)
+        return sorted(redo.items())
 
     def save_config(self):
         os.makedirs(self.output_dir, exist_ok=True)
@@ -121,12 +208,15 @@ class Project:
     def review_files(self):
         return [] if self.result is None else self.result.needs_review()
 
-    def reprocess_file(self, name):
-        """Process one file again (its stored drop windows and the current decisions) and update the results."""
+    def reprocess_file(self, name, redetect=False):
+        """
+        Process one file again (its stored drop windows, or detecting again with `redetect`, and the current
+        decisions) and update the results.
+        """
         self._need_result()
         old = self.result.file(name)
         task = next(t for t in self.survey.tasks([old.path]) if t[0] == old.path)
-        new = self.survey.process_file(*task, stored_detection=old.detection)
+        new = self.survey.process_file(*task, stored_detection=None if redetect else old.detection)
         if new.detection is None:
             new.detection = old.detection
         files = self.result.files

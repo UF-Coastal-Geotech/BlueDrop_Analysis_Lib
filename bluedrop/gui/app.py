@@ -323,8 +323,8 @@ class ProcessPage(QtWidgets.QWidget):
         self.summary.setText("")
         self.bar.setValue(0)
         workers, redetect = self.workers.value(), self.redetect.isChecked()
-        self.log.appendPlainText(("Loading" if load_only else "Processing") + f" {project.config.data_dir} "
-                                 f"with {workers} worker(s)…")
+        self.log.appendPlainText(f"Loading the saved results of {project.output_dir}…" if load_only else
+                                 f"Processing {project.config.data_dir} with {workers} worker(s)…")
         timer = QtCore.QElapsedTimer()
         timer.start()
 
@@ -340,8 +340,10 @@ class ProcessPage(QtWidgets.QWidget):
         def finished(result):
             self.go.setEnabled(True)
             self.main.set_busy(False)
-            self.log.appendPlainText(f"Done in {timer.elapsed() / 1000:.0f} s; results "
+            self.log.appendPlainText(f"Done in {timer.elapsed() / 1000:.1f} s; results "
                                      f"{'loaded from' if load_only else 'saved in'} {project.output_dir}")
+            for note in project.notes:
+                self.log.appendPlainText("Note: " + note)
             self.show_summary(result)
             self.main.results_changed()
 

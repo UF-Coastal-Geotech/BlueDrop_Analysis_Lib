@@ -125,6 +125,9 @@ Lint: `ruff check .` (pyflakes rules).
   extra `gui`). The app is a thin layer over `bluedrop.Project` (config + output folder + result; decide/undecide/
   mark_reviewed reprocess one file). Keep logic in Project/library, not in the GUI. GUI test: tests/test_gui.py
   (offscreen, workers=1; scripts that use workers>1 need an `if __name__ == "__main__"` guard, spawn).
+- Saved results load without processing: `SurveyResult.load(out)` (needs result.json, written by save);
+  `Project.load_results()` reprocesses only files whose decisions/raw data changed, `project.notes` lists other
+  differences. Sensor check is saved in result.json and reused when raw files are unchanged.
 - Review decisions: `cfg.decide(file, peak, 'drop'|'not a drop', release, impulse_start, impulse_end)`,
   `cfg.mark_reviewed(file, note)`; saved in config.json and applied on every processing (per candidate, unlike
   `add_manual_drop` which replaces detection for the file).
