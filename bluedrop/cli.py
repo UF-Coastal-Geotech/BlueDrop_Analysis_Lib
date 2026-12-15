@@ -6,6 +6,7 @@ Command line interface.
     bluedrop review outputs/brazos                     # files that need review and why
     bluedrop calibrations 3                            # calibrations available for a unit
     bluedrop identify-calibration DIR [DIR ...]        # which unit and calibration fit data without one
+    bluedrop gui [FOLDER]                              # the desktop app (pip install bluedrop[gui])
 """
 import argparse
 import os
@@ -89,6 +90,11 @@ def cmd_identify(args):
                 print(err)
 
 
+def cmd_gui(args):
+    from bluedrop.gui import main as gui_main
+    sys.exit(gui_main([args.folder] if args.folder else []))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="bluedrop", description="BlueDrop PFFP data processing")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -125,6 +131,10 @@ def main(argv=None):
     p = sub.add_parser("review", help="List the files of a processed survey that need review")
     p.add_argument("output_dir")
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser("gui", help="Open the desktop app (needs pip install bluedrop[gui])")
+    p.add_argument("folder", nargs="?", help="A project's output folder to open, or a data folder to set up")
+    p.set_defaults(func=cmd_gui)
 
     p = sub.add_parser("calibrations", help="List the calibrations of a BlueDrop unit")
     p.add_argument("unit", type=int)

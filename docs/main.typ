@@ -8,6 +8,7 @@
 
 #include "chapters/introduction.typ"
 #include "chapters/installation.typ"
+#include "chapters/gui.typ"
 #include "chapters/instrument_data.typ"
 #include "chapters/data_processing.typ"
 #include "chapters/bearing_capacity.typ"

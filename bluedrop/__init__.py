@@ -20,6 +20,7 @@ from bluedrop.batch import process_tree
 from bluedrop.io import best_calibration, identify_calibration, load_calibration, load_tip, read_raw
 from bluedrop.pipeline import NEEDS_REVIEW, NO_DROP, PROCESSED, UNREADABLE, process_file
 from bluedrop.survey import Survey, SurveyResult
+from bluedrop.project import Project
 
-__all__ = ["__version__", "SurveyConfig", "Survey", "SurveyResult", "process_file", "read_raw", "load_calibration",
+__all__ = ["__version__", "SurveyConfig", "Survey", "SurveyResult", "Project", "process_file", "read_raw", "load_calibration",
            "load_tip", "identify_calibration", "best_calibration", "process_tree", "PROCESSED", "NO_DROP", "NEEDS_REVIEW", "UNREADABLE"]

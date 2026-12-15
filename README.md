@@ -26,6 +26,16 @@ bluedrop process --data-dir path/to/bin/files --unit 3 --calibration Texas_2018 
 bluedrop review outputs/my_survey
 ```
 
+or in the desktop app, for day to day projects (set up, process, review the files that need it, look at the
+results), after `pip install "bluedrop[gui] @ git+https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib"`:
+
+```
+bluedrop gui                     # or: bluedrop gui outputs/my_survey  to open a project
+```
+
+All three (code, command line, app) use the same project files: an output folder with `config.json` and the
+results. Review decisions made in the app are saved in `config.json` and apply when processing from code.
+
 See `Examples/walkthrough.ipynb` for the whole workflow and `docs/main.pdf` (build with `make pdf`) for the theory.
 
 # Installing

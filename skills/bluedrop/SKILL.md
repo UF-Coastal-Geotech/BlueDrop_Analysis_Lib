@@ -121,6 +121,10 @@ Lint: `ruff check .` (pyflakes rules).
   pressure) and > 0.5 m/s means review; it's not corrected (zero velocity correction tested, not adopted).
 - Pore pressure is corrected for filter lag (tau = 75 ms) and Bernoulli suction (Cp = -0.4, before impact only),
   fitted with `python -m tools.fit_pressure`; per drop `drop.pressure`, drops table `max_excess_pore_pressure_kpa`.
+- Three ways in: code, CLI, desktop app (`bluedrop gui [FOLDER]`, `bluedrop/gui/`, PySide6 + pyqtgraph, optional
+  extra `gui`). The app is a thin layer over `bluedrop.Project` (config + output folder + result; decide/undecide/
+  mark_reviewed reprocess one file). Keep logic in Project/library, not in the GUI. GUI test: tests/test_gui.py
+  (offscreen, workers=1; scripts that use workers>1 need an `if __name__ == "__main__"` guard, spawn).
 - Review decisions: `cfg.decide(file, peak, 'drop'|'not a drop', release, impulse_start, impulse_end)`,
   `cfg.mark_reviewed(file, note)`; saved in config.json and applied on every processing (per candidate, unlike
   `add_manual_drop` which replaces detection for the file).

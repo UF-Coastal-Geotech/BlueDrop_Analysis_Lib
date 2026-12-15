@@ -7,6 +7,11 @@ To use the library:
 pip install git+https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib
 ```
 
+With the desktop app (PySide6 and pyqtgraph):
+```bash
+pip install "bluedrop[gui] @ git+https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib"
+```
+
 To work on it:
 ```bash
 git clone https://github.com/UF-Coastal-Geotech/BlueDrop_Analysis_Lib.git

@@ -23,6 +23,8 @@ dependencies = [
 # The random forest sediment classifier
 ml = ["joblib", "scikit-learn"]
 test = ["pytest", "ruff"]
+# The desktop app (bluedrop gui)
+gui = ["PySide6>=6.5", "pyqtgraph>=0.13"]
 docs = ["sphinx"]
 
 [project.scripts]

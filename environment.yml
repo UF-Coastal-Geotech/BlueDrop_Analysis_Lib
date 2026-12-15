@@ -9,4 +9,4 @@ dependencies:
   - pip
   - jupyterlab
   - pip:
-      - -e .[test,docs]
+      - -e .[test,docs,gui]

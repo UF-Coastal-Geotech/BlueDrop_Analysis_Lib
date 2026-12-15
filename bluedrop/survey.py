@@ -21,6 +21,7 @@ DETECTIONS_FORMAT = 1
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import glob
 import json
+import multiprocessing
 import os
 import shutil
 import warnings
@@ -175,7 +176,8 @@ class Survey:
                               recording[i + 1] if i + 1 < len(recording) else None))
         return tasks
 
-    def process(self, files=None, progress=None, workers=1, chunk_size=16, reuse=None, redetect=False):
+    def process(self, files=None, progress=None, workers=1, chunk_size=16, reuse=None, redetect=False,
+                mp_context=None):
         """
         Process the survey.
 
@@ -198,6 +200,9 @@ class Survey:
             warning lists detection settings that differ from the stored ones.
         redetect : bool, optional
             Ignore `reuse` and detect every file again.
+        mp_context : str, optional
+            How worker processes start ("spawn", "fork", ...; default: the platform's). A GUI should use "spawn":
+            forking a process that runs Qt can deadlock.
 
         Returns
         -------
@@ -222,7 +227,8 @@ class Survey:
             config = self.config.to_dict()
             config["accelerometers"], config["check_sensors"] = list(self.accelerometers), False
             done = 0
-            with ProcessPoolExecutor(max_workers=workers) as pool:
+            context = multiprocessing.get_context(mp_context) if mp_context else None
+            with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
                 futures = [pool.submit(_process_chunk, config, chunk) for chunk in chunks]
                 for future in as_completed(futures):
                     for result in future.result():
